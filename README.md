@@ -29,7 +29,7 @@ whatever is underneath.
 | `buddy-motion` | none | Interruptible springs and motion tokens |
 | `buddy-shapes` | none | Colours, cover-derived palettes, rectangles |
 | `buddy-compose` | `windows`, `buddy-motion`, `buddy-shapes` | Glass, shadows, text and painted layers on the compositor |
-| `buddy-core` | none | State machine, layout and other logic without Windows |
+| `buddy-core` | `buddy-shapes` | State machine, layout and other logic without Windows |
 | `buddy-platform` | `windows` | Media sessions (SMTC), artwork decoding, overlay windows, tray, power |
 | `buddy-shell` | all of the above | State, views, input and the message loop; builds `buddy.exe` |
 
@@ -41,7 +41,7 @@ The `windows`, `windows-core` and `windows-numerics` versions are pinned in the 
 | Phase | Scope | Status |
 | --- | --- | --- |
 | 1 | Workspace, toolchain pin, CI | done |
-| 2 | `motion`, `shapes`, `core`: springs, cover palettes, state machine | planned |
+| 2 | `motion`, `shapes`, `core`: springs, cover palettes, state machine | done |
 | 3 | `compose`: compositor glass, painted layers, `--selftest` | planned |
 | 4 | `platform`: overlay windows, click-through, DPI, tray, single instance | planned |
 | 5 | `platform::media`: SMTC worker, controls, artwork decoding | planned |
