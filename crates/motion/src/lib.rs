@@ -295,16 +295,26 @@ mod tests {
             assert!(end > 0.0 && end < 2.0, "zeta {z}: {end}");
             let (x, v) = s.sample(0.0, 0.0, 100.0, end);
             // `settle` bounds the decaying envelope; an underdamped swing can sit past it by
-            // 1/sqrt(1 - zeta^2), which is under 1.5 for these springs.
-            assert!((x - 100.0).abs() < 0.15, "zeta {z}: {x}");
-            assert!(v.abs() < 2.0, "zeta {z}: velocity {v}");
+            // 1/sqrt(1 - zeta^2) and a critically damped one by its (1 + omega t) factor.
+            assert!((x - 100.0).abs() < 0.5, "zeta {z}: {x}");
+            assert!(v.abs() < 10.0, "zeta {z}: velocity {v}");
+            // Half a second later every ratio has all but arrived.
+            let (x, v) = s.sample(0.0, 0.0, 100.0, end + 0.5);
+            assert!((x - 100.0).abs() < 0.01, "zeta {z}: {x} later");
+            assert!(v.abs() < 0.1, "zeta {z}: velocity {v} later");
         }
     }
 
     #[test]
     fn the_compositor_period_is_one_over_omega() {
+        // 1 / 16 is exact in binary, so the period is exactly 62.5 ms.
+        let s = Spring::new(16.0, 0.8);
+        assert_eq!(
+            s.period(),
+            Duration::from_millis(62) + Duration::from_micros(500)
+        );
         let s = Spring::new(20.0, 0.8);
-        assert_eq!(s.period(), Duration::from_millis(50));
+        assert!((s.period().as_secs_f32() - 0.05).abs() < 1e-6);
     }
 
     #[test]
