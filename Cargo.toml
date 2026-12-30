@@ -1,0 +1,40 @@
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.90"
+license = "MIT OR Apache-2.0"
+authors = ["Buddy contributors"]
+repository = "https://github.com/Suushian/Buddy"
+
+[workspace.dependencies]
+buddy-motion = { path = "crates/motion" }
+buddy-shapes = { path = "crates/shapes" }
+buddy-compose = { path = "crates/compose" }
+buddy-core = { path = "crates/core" }
+buddy-platform = { path = "crates/platform" }
+
+# Pinned: the compositor and WinRT bindings are sensitive to the layout of the windows crates.
+windows = { version = "=0.62.2" }
+windows-core = "=0.62.2"
+windows-numerics = "0.3"
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+opt-level = "z"
+panic = "abort"
+strip = true
+
+# Same speed class as release but builds in seconds; used for day-to-day work.
+[profile.fast]
+inherits = "release"
+lto = false
+codegen-units = 16
+opt-level = 1
+panic = "unwind"
+strip = false
+incremental = true

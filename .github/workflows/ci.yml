@@ -1,0 +1,63 @@
+name: ci
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Replaces the rustflags in .cargo/config.toml, so the static CRT flag is repeated here.
+  RUSTFLAGS: -Dwarnings -Ctarget-feature=+crt-static
+
+jobs:
+  check:
+    name: check
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust toolchain
+        shell: bash
+        run: |
+          version="$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)"
+          rustup toolchain install "$version" --component clippy --component rustfmt --no-self-update
+          rustup default "$version"
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked
+      - run: cargo test --workspace --locked
+
+  build:
+    name: build
+    runs-on: windows-latest
+    needs: check
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust toolchain
+        shell: bash
+        run: |
+          version="$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)"
+          rustup toolchain install "$version" --no-self-update
+          rustup default "$version"
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked -p buddy-shell
+      - name: Version agrees with Cargo.toml
+        shell: bash
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
+          test "$(target/release/buddy.exe --version | tr -d '\r')" = "buddy $version"
+      - name: Runs without the Visual C++ runtime
+        shell: bash
+        run: "! grep -aqi vcruntime140 target/release/buddy.exe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: buddy-windows-x64
+          path: target/release/buddy.exe
+          if-no-files-found: error

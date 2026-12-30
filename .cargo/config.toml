@@ -1,0 +1,4 @@
+# Static CRT so the release executable runs on a clean Windows without the Visual
+# C++ runtime. CI sets the same flag through RUSTFLAGS, which replaces these.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

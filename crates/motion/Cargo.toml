@@ -1,0 +1,9 @@
+[package]
+name = "buddy-motion"
+description = "Interruptible springs and motion tokens"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true

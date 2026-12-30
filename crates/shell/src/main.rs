@@ -1,0 +1,92 @@
+//! Buddy: a Dynamic Island for Windows 11.
+
+use std::process::ExitCode;
+
+const USAGE: &str = "\
+Buddy — a Dynamic Island for Windows 11
+
+Usage:
+  buddy                Show the island
+  buddy --version      Print the version
+  buddy --help         Show this help
+";
+
+/// What the command line asks Buddy to do.
+#[derive(Debug, PartialEq, Eq)]
+enum Command {
+    /// Run the island.
+    Show,
+    /// Print the version.
+    Version,
+    /// Print the usage.
+    Help,
+    /// The first argument is not something Buddy knows.
+    Unknown(String),
+}
+
+fn parse(args: &[String]) -> Command {
+    match args.first().map(String::as_str) {
+        None => Command::Show,
+        Some("--version" | "-V") => Command::Version,
+        Some("--help" | "-h") => Command::Help,
+        Some(other) => Command::Unknown(other.to_owned()),
+    }
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match parse(&args) {
+        Command::Show => {
+            eprintln!("buddy: the island is not implemented yet; see README.md for the roadmap");
+            ExitCode::from(1)
+        }
+        Command::Version => {
+            println!("buddy {}", env!("CARGO_PKG_VERSION"));
+            ExitCode::SUCCESS
+        }
+        Command::Help => {
+            print!("{USAGE}");
+            ExitCode::SUCCESS
+        }
+        Command::Unknown(arg) => {
+            eprintln!("buddy: unknown argument `{arg}`\n");
+            eprint!("{USAGE}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse_str(args: &[&str]) -> Command {
+        let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
+        parse(&args)
+    }
+
+    #[test]
+    fn no_arguments_shows_the_island() {
+        assert_eq!(parse_str(&[]), Command::Show);
+    }
+
+    #[test]
+    fn version_flags_are_recognised() {
+        assert_eq!(parse_str(&["--version"]), Command::Version);
+        assert_eq!(parse_str(&["-V"]), Command::Version);
+    }
+
+    #[test]
+    fn help_flags_are_recognised() {
+        assert_eq!(parse_str(&["--help"]), Command::Help);
+        assert_eq!(parse_str(&["-h"]), Command::Help);
+    }
+
+    #[test]
+    fn unknown_arguments_are_reported() {
+        assert_eq!(
+            parse_str(&["--nope"]),
+            Command::Unknown("--nope".to_owned())
+        );
+    }
+}

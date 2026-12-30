@@ -1,0 +1,13 @@
+[package]
+name = "buddy-shell"
+description = "Buddy: a Dynamic Island for Windows 11"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "buddy"
+path = "src/main.rs"
