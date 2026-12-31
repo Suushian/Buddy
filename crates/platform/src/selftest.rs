@@ -77,6 +77,10 @@ pub fn run() -> Result<Vec<&'static str>> {
     drop(overlay);
     checks.push("overlay window, hit area and click-through styles");
 
+    let media = crate::media::Media::start()?;
+    drop(media);
+    checks.push("SMTC session manager");
+
     let tray = Tray::new()?;
     drop(tray);
     checks.push("tray icon");

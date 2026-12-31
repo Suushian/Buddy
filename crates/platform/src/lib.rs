@@ -1,15 +1,16 @@
-//! Everything Buddy asks of Windows: overlay windows, DPI, tray and single instance.
+//! Everything Buddy asks of Windows: overlay windows, DPI, tray, single instance and media.
 //!
-//! This crate draws nothing; the shell decides what to show. Media sessions and artwork
-//! decoding arrive in the next phase.
+//! This crate draws nothing; the shell decides what to show.
 
 pub mod dpi;
+pub mod media;
 pub mod overlay;
 pub mod screen;
 pub mod selftest;
 pub mod single;
 pub mod tray;
 
+pub use media::{Artwork, Media, Track, Update};
 pub use overlay::{HitArea, Overlay, OverlayEvent, OverlayOptions};
 pub use screen::{Bounds, Monitor};
 pub use single::Instance;
