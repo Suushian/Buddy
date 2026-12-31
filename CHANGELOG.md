@@ -6,6 +6,46 @@ All notable changes to Buddy are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added — phase 7 (`feb8361`)
+
+**`buddy-shell`**
+
+- Animated wave: the 5-bar compact wave and 31-bar extended wave ripple with a phase that advances
+  every 100 ms tick while a track is playing (`wave_phase`, one cycle per 0.9 s); paused tracks stay
+  flattened and reduced motion keeps the phase still. Only the two wave layers repaint for the phase.
+- Elapsed and total playback times under the progress bar (`time_text`, `M:SS` or `H:MM:SS` past an
+  hour), laid out by new `Layout::elapsed` / `Layout::total` rectangles. A second tick repaints only
+  the extended media layer.
+- Hover and press feedback on the media controls: pointer moves are tracked through the new
+  `OverlayEvent::Move`, the previous/next buttons gain a circle highlight, the play button a ring, the
+  progress bar a soft band and a larger knob; pressed controls show an accent fill with on-accent icons
+  for 140 ms.
+- Light and dark glass: the island now builds its palette for the Windows app theme
+  (`theme::dark_mode()`), both for cover-tinted and neutral glass, and refreshes it when
+  `OverlayEvent::ThemeChanged` arrives from `WM_SETTINGCHANGE`; the reduced-motion preference is
+  re-read at the same time.
+- A finished capsule spring is re-asserted once through `Glass::settle` so a display power event
+  cannot leave the shape behind.
+- `format`: `wave_heights` now takes the animation phase, new `wave_phase` and `time_text`, with unit
+  tests. New tests for palettes per theme, control-only hover targets, and time labels in scenes.
+
+**`buddy-core`**
+
+- `Layout` gains `elapsed` and `total` time-label rectangles for `ExtendedMedia`, included in
+  `content()` and checked by the layout tests.
+
+**`buddy-platform`**
+
+- `theme`: `dark_mode()` reads `AppsUseLightTheme` from
+  `HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize` with `RegGetValueW` and defaults
+  to dark, with unit tests.
+- `OverlayEvent::Move { x, y }` reports pointer movement in logical pixels over the capsule;
+  `OverlayEvent::ThemeChanged` is sent on `WM_SETTINGCHANGE`. `--demo-overlay` ignores both.
+
+**Workspace**
+
+- `windows` features extended with `Win32_System_Registry`.
+
 ### Added — phase 6 (`baa6f37`)
 
 **`buddy-shell`**

@@ -11,20 +11,23 @@ painted, and the `windows` crate for the Win32 and WinRT surface.
 
 ## Project status
 
-- **Latest code commit on `main`:** `baa6f37` — *feat: wire the four island views to live media, clock
-  and system status* (this document update and `CHANGELOG.md` follow it)
+- **Latest code commit on `main`:** `feb8361` — *feat: animate the wave, add time labels and control
+  feedback, and follow the Windows theme* (this document update and `CHANGELOG.md` follow it)
 - **Completed phases:** 1 of 8 (workspace, toolchain pin, CI), 2 of 8 (motion, shapes, core),
   3 of 8 (compose: compositor glass, painted layers, `--selftest`, `--demo-glass`),
   4 of 8 (platform: overlay window, click-through, DPI, tray, single instance, `--demo-overlay`),
-  5 of 8 (platform::media: SMTC worker, transport controls, artwork decoding) and
-  6 of 8 (shell: the four island states wired to real media, the clock, battery and network).
-- **Next phase:** 7 — motion, artwork and polish. Not started.
-- **CI:** green on `windows-latest` for `baa6f37` — format, clippy, tests, `buddy --selftest` (config,
+  5 of 8 (platform::media: SMTC worker, transport controls, artwork decoding),
+  6 of 8 (shell: the four island states wired to real media, the clock, battery and network) and
+  7 of 8 (polish: animated wave, elapsed/total time labels, hover and press feedback, light and dark
+  glass following the Windows app theme).
+- **Next phase:** 8 — release `v0.1.0`: manifest, icon, README and the release workflow. Not started.
+- **CI:** green on `windows-latest` for `feb8361` — format, clippy, tests, `buddy --selftest` (config,
   platform, media and status checks) and the release build.
 - **Repository:** clean working tree, only `main` exists; phase branches are merged and deleted.
 - **What runs today:** all six crates are implemented and tested. `buddy.exe` (no arguments) shows the
   island: the four views driven by the SMTC media session, the live clock, battery and network status,
-  cover art and a cover-tinted glass palette, with hover/click expansion, transport controls, progress
+  cover art and a cover-tinted glass palette (dark or light to match Windows), an animated wave,
+  elapsed/total time labels, hover and press feedback on the controls, hover/click expansion, progress
   seeking and the tray menu. `buddy.exe --selftest` checks offscreen painting, the compositor glass and
   surface, DPI awareness, the primary monitor, single instance, the overlay window
   styles/hit area/click-through, the SMTC session manager, power/network readings and the tray icon;
@@ -38,8 +41,8 @@ See [CHANGELOG.md](CHANGELOG.md) for what each commit added.
 | State | Logical size | Content |
 | --- | --- | --- |
 | Compact — idle | `120×36` | The clock (`HH:MM`, 24-hour), drawn when the minute changes |
-| Compact — playing | `~248×36` | Wave and the track title |
-| Extended — media | `~320×150` | Artwork, title and artist, wave, progress bar, previous / play-pause / next |
+| Compact — playing | `~248×36` | Animated wave and the track title |
+| Extended — media | `~320×150` | Artwork, title and artist, animated wave, progress bar with elapsed/total times, previous / play-pause / next |
 | Extended — idle | `~320×120` | Clock and date, battery and network chips |
 
 Hovering with intent (about 80 ms) or clicking opens the island; clicking outside closes it. Nothing
@@ -93,10 +96,11 @@ The `windows`, `windows-core` and
   `size()`, `radius()`, `extended()`, `media()` and `name()`.
 - `State` + `Input` — the state machine: `Media { present, playing }`, `Hover(bool)`, `Click` (pins or
   releases the island) and `OutsideClick` (closes and drops the pin). `State::apply` returns the view.
-- `Layout` + `layout(view)` — where artwork, title, artist, wave, progress bar, prev / play-pause / next,
-  clock, date, battery and network sit in each view, in logical pixels from the capsule's top-left.
-  `hit(x, y)` returns a `Hit` (`Prev`, `PlayPause`, `Next`, `Progress`, `Capsule`) with comfortable
-  invisible hit areas, and `seek_fraction(x)` maps a point on the progress bar to `0.0..=1.0`.
+- `Layout` + `layout(view)` — where artwork, title, artist, wave, progress bar, elapsed/total time
+  labels, prev / play-pause / next, clock, date, battery and network sit in each view, in logical pixels
+  from the capsule's top-left. `hit(x, y)` returns a `Hit` (`Prev`, `PlayPause`, `Next`, `Progress`,
+  `Capsule`) with comfortable invisible hit areas, and `seek_fraction(x)` maps a point on the progress bar
+  to `0.0..=1.0`.
 
 ### `buddy-compose`
 
@@ -143,9 +147,10 @@ The `windows`, `windows-core` and
   activating or taking focus; `hide()`; `hwnd()`, `scale()`, `bounds()`, `hit_area()`, `is_visible()`.
   `set_extended(true)` installs a low-level mouse hook that reports clicks outside the capsule as
   `OverlayEvent::OutsideClick` without swallowing them. `poll()` returns `Hover(bool)` after the pointer
-  rests on the capsule for about 80 ms (and `false` on leave), `Click { x, y }` in logical pixels from
-  the overlay's top-left corner, `OutsideClick` and `ScaleChanged(scale)`; `WM_DPICHANGED` re-centres
-  and resizes the window, renews the region and reports the new scale.
+  rests on the capsule for about 80 ms (and `false` on leave), `Move { x, y }` and `Click { x, y }` in
+  logical pixels from the overlay's top-left corner, `OutsideClick`, `ThemeChanged` (on
+  `WM_SETTINGCHANGE`) and `ScaleChanged(scale)`; `WM_DPICHANGED` re-centres and resizes the window,
+  renews the region and reports the new scale.
 - `Tray` — notification-area icon with a `Show Buddy` / `Quit Buddy` menu. `poll()` returns
   `TrayEvent::Activate` (icon click) or `TrayEvent::Command(TrayCommand::Show | Quit)`; the icon is
   re-added when Explorer restarts (`TaskbarCreated`) and removed on drop.
@@ -164,6 +169,9 @@ The `windows`, `windows-core` and
 - `status` — cheap Win32 readings for the idle panel: `Power { percent: Option<u8>, charging }` from
   `GetSystemPowerStatus` (no battery reads as `None`) and `Network { online }` from
   `InternetGetConnectedState`; `sample()` returns both, `power()` and `network()` read them separately.
+- `theme` — `dark_mode()` reads `AppsUseLightTheme` from the personalisation registry key with
+  `RegGetValueW`, treating a missing or unreadable value as dark; unit tests cover the mapping and the
+  real reading.
 - `selftest::run()` — `buddy --selftest` checks DPI awareness, the primary monitor, the single-instance
   mutex, the overlay window styles/hit area/show/hide/hook, the SMTC session manager, power/network
   readings and the tray icon.
@@ -175,20 +183,29 @@ The `windows`, `windows-core` and
   readings and playback progress stay current. The four views (`View::ALL`) share `buddy_core::layout`
   for painting and hit testing:
   - compact idle shows the live `HH:MM` clock;
-  - compact playing shows the wave and track title when a media session is present;
-  - extended media shows artwork (decoded cover or accent fallback), title, artist, wave, progress bar
-    and previous / play-pause / next controls; clicking the controls sends `Previous`, `Toggle` or
-    `Next` to the SMTC session, and clicking the progress bar seeks with `Seek(milliseconds)`;
+  - compact playing shows the animated 5-bar wave and track title when a media session is present;
+  - extended media shows artwork (decoded cover or accent fallback), title, artist, an animated 31-bar
+    wave (flattened while paused), the progress bar with a knob and elapsed/total time labels
+    (`M:SS`, `H:MM:SS` past an hour) and previous / play-pause / next controls; clicking the controls
+    sends `Previous`, `Toggle` or `Next` to the SMTC session, and clicking the progress bar seeks with
+    `Seek(milliseconds)`;
   - extended idle shows the large clock, local date and battery/network chips.
 
+  The wave phase advances every tick while playing (one cycle per 0.9 s) and freezes while paused or
+  when reduced motion is on; only the waves' layers repaint for it, and the elapsed/total labels
+  repaint just the media layer when only the second changes. The controls show hover and press feedback:
+  the previous/next buttons get a subtle circle, the play button a ring, hovered controls a highlight,
+  pressed controls an accent fill for 140 ms, and the progress bar a larger knob and a soft band.
   Hovering with intent or clicking the capsule expands it with the phase-2 springs (open while growing,
   close while shrinking; instant when Windows asks for reduced motion via
   `SPI_GETCLIENTAREAANIMATION`), and a click outside closes an unpinned panel. Cover art is uploaded as
   a `Bitmap` and its dominant colour builds the `Palette` used for the glass tint, rim and accents, so
-  a new track recolours the whole island; sessions without artwork use `Palette::neutral`. Battery and
-  network are re-read every 2 s, the clock every tick, and layers repaint only when their content
-  changes. DPI changes repaint every layer and renew the hit area; the tray menu shows the overlay or
-  quits; a second launch reports that Buddy is already running.
+  a new track recolours the whole island; sessions without artwork use `Palette::neutral`. The palette
+  follows the Windows app theme (light or dark) and refreshes on `WM_SETTINGCHANGE`, along with the
+  reduced-motion setting. Battery and network are re-read every 2 s, the clock every tick, and layers
+  repaint only when their content changes; a finished shape spring is re-asserted once with
+  `Glass::settle`. DPI changes repaint every layer and renew the hit area; the tray menu shows the
+  overlay or quits; a second launch reports that Buddy is already running.
 - `buddy --demo-overlay` — the phase-4 overlay preview: a compact clock capsule that expands on hover or
   click with the phase-2 springs, closes when the pointer leaves or a click lands outside, repaints and
   renews its hit area on DPI change, and exits from the tray menu; a second launch reports that Buddy is
@@ -204,7 +221,7 @@ The `windows`, `windows-core` and
 | 4 | `platform`: overlay windows, click-through, DPI, tray, single instance | done (`ab59bb7`) |
 | 5 | `platform::media`: SMTC worker, controls, artwork decoding | done (`1ec83e6`) |
 | 6 | `shell`: the four states wired to real media and the clock | done (`baa6f37`) |
-| 7 | Motion, artwork and polish: animated wave, time labels, hover/press feedback, light glass | planned |
+| 7 | Motion, artwork and polish: animated wave, time labels, hover/press feedback, light glass | done (`feb8361`) |
 | 8 | Release `v0.1.0`: manifest, icon, README, release workflow | planned |
 
 Each phase is developed on a short-lived branch (`feat/phase-N-…` or `chore/…`), merged into `main`
