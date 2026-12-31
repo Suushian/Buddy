@@ -11,23 +11,24 @@ painted, and the `windows` crate for the Win32 and WinRT surface.
 
 ## Project status
 
-- **Latest code commit on `main`:** `ab59bb7` — *feat: add the platform layer for overlay windows,
-  DPI, tray and single instance* (this document update and `CHANGELOG.md` follow it)
+- **Latest code commit on `main`:** `1ec83e6` — *feat: add the media worker with SMTC sessions,
+  transport controls and artwork decoding* (this document update and `CHANGELOG.md` follow it)
 - **Completed phases:** 1 of 8 (workspace, toolchain pin, CI), 2 of 8 (motion, shapes, core),
-  3 of 8 (compose: compositor glass, painted layers, `--selftest`, `--demo-glass`) and
-  4 of 8 (platform: overlay window, click-through, DPI, tray, single instance, `--demo-overlay`).
-- **Next phase:** 5 — `platform::media` (SMTC sessions, transport controls, artwork decoding).
-  Not started.
-- **CI:** green on `windows-latest` for `ab59bb7` — format, clippy, tests, `buddy --selftest` (config
-  and platform checks) and the release build.
+  3 of 8 (compose: compositor glass, painted layers, `--selftest`, `--demo-glass`),
+  4 of 8 (platform: overlay window, click-through, DPI, tray, single instance, `--demo-overlay`) and
+  5 of 8 (platform::media: SMTC worker, transport controls, artwork decoding).
+- **Next phase:** 6 — `shell`: the four states wired to real media and the clock. Not started.
+- **CI:** green on `windows-latest` for `1ec83e6` — format, clippy, tests, `buddy --selftest` (config,
+  platform and media checks) and the release build.
 - **Repository:** clean working tree, only `main` exists; phase branches are merged and deleted.
 - **What runs today:** `buddy-motion`, `buddy-shapes`, `buddy-core`, `buddy-compose` and
   `buddy-platform` are implemented and tested as libraries. `buddy.exe --selftest` checks offscreen
   painting, the compositor glass and surface, DPI awareness, the primary monitor, single instance, the
-  overlay window styles/hit area/click-through and the tray icon; `buddy.exe --demo-glass` opens a small
-  window with the glass, shadow, painted text/artwork and wave; `buddy.exe --demo-overlay` opens the
-  real overlay preview with the capsule, hover/click expansion, outside-click closing, the tray menu
-  and the single-instance guard. The island itself with real media arrives in phases 5–7.
+  overlay window styles/hit area/click-through, the SMTC session manager and the tray icon;
+  `buddy.exe --demo-glass` opens a small window with the glass, shadow, painted text/artwork and wave;
+  `buddy.exe --demo-overlay` opens the real overlay preview with the capsule, hover/click expansion,
+  outside-click closing, the tray menu and the single-instance guard. The island itself with real media
+  arrives in phases 6–7.
 
 See [CHANGELOG.md](CHANGELOG.md) for what each commit added.
 
@@ -52,11 +53,11 @@ whatever is underneath.
 | Shapes | `buddy-shapes` | none | Colours, cover-derived palettes, rectangles | done |
 | Core | `buddy-core` | `buddy-shapes` | State machine, layout, hit testing | done |
 | Compose | `buddy-compose` | `windows`, `windows-core`, `windows-numerics`, `buddy-motion`, `buddy-shapes` | Glass, shadows, text and painted layers on the compositor | done |
-| Platform | `buddy-platform` | `windows` | Overlay windows, DPI, tray, single instance; then media sessions and artwork | done |
+| Platform | `buddy-platform` | `windows` | Overlay windows, DPI, tray, single instance, media sessions and artwork | done |
 | Shell | `buddy-shell` | all of the above | State, views, input and the message loop; builds `buddy.exe` | in progress |
 
 The first five crates are implemented; `buddy-shell` holds the CLI entry point and the phase 3/4
-demos, while the four-state island itself arrives in phases 5–7. The `windows`, `windows-core` and
+demos, while the four-state island itself arrives in phases 6–7. The `windows`, `windows-core` and
 `windows-numerics` versions are pinned in the workspace manifest (`=0.62.2` for the first two), and
 `rust-toolchain.toml` pins Rust 1.90.0.
 
@@ -149,8 +150,18 @@ demos, while the four-state island itself arrives in phases 5–7. The `windows`
   re-added when Explorer restarts (`TaskbarCreated`) and removed on drop.
 - `Instance` — named-mutex single-instance guard: `Instance::acquire()` returns `None` when another
   Buddy already owns it; dropping it releases the mutex.
+- `media` — the SMTC worker. `Media::start()` runs a dedicated MTA worker thread that acquires the
+  `GlobalSystemMediaTransportControlsSessionManager`, follows the current session and subscribes to
+  session and manager change events plus a 500 ms timeline tick. `poll()` returns deduplicated
+  `Update { track, at }` snapshots; `send(Command)` drives `Play`, `Pause`, `Toggle`, `Next`,
+  `Previous` and `Seek(milliseconds)`; dropping the handle stops the worker. `Track` carries title,
+  artist (falling back to album artist), album, source app ID, playing state, transport capabilities,
+  position and duration, and `artwork: Option<Arc<Artwork>>`. `Update::position_ms(now)` advances the
+  position locally while playing. `Artwork { width, height, bgra }` stores premultiplied BGRA8 cover
+  art decoded through WIC (`BitmapDecoder`) and scaled down to at most 256 px, with `rgba()` for
+  palette extraction.
 - `selftest::run()` — `buddy --selftest` checks DPI awareness, the primary monitor, the single-instance
-  mutex, the overlay window styles/hit area/show/hide/hook and the tray icon.
+  mutex, the overlay window styles/hit area/show/hide/hook, the SMTC session manager and the tray icon.
 
 ### `buddy-shell`
 
@@ -167,7 +178,7 @@ demos, while the four-state island itself arrives in phases 5–7. The `windows`
 | 2 | `motion`, `shapes`, `core`: springs, cover palettes, state machine, layouts | done (`b9eb2ed`) |
 | 3 | `compose`: compositor glass, painted layers, `--selftest`, `--demo-glass` | done (`d36fb8b`) |
 | 4 | `platform`: overlay windows, click-through, DPI, tray, single instance | done (`ab59bb7`) |
-| 5 | `platform::media`: SMTC worker, controls, artwork decoding | planned |
+| 5 | `platform::media`: SMTC worker, controls, artwork decoding | done (`1ec83e6`) |
 | 6 | `shell`: the four states wired to real media and the clock | planned |
 | 7 | Motion, artwork and polish: springs, hover/click, cover-tinted glass, wave | planned |
 | 8 | Release `v0.1.0`: manifest, icon, README, release workflow | planned |
@@ -186,7 +197,7 @@ no MSVC linker or Windows SDK. Pushing any branch or opening a pull request runs
 - `cargo test --workspace --locked` (includes tests that create the compositor and WARP device and
   take the single-instance mutex)
 - `cargo run --locked -p buddy-shell -- --selftest` (compositor and platform checks, including an
-  overlay window and tray icon on the runner's desktop)
+  overlay window, tray icon and SMTC session manager on the runner's desktop)
 - `cargo build --release --locked -p buddy-shell` with `-Ctarget-feature=+crt-static` (no Visual C++
   runtime needed)
 

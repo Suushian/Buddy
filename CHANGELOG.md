@@ -6,6 +6,32 @@ All notable changes to Buddy are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added — phase 5 (`1ec83e6`)
+
+**`buddy-platform`**
+
+- `media`: SMTC worker on a dedicated MTA thread. `Media::start()` acquires the
+  `GlobalSystemMediaTransportControlsSessionManager`, subscribes to manager and session change
+  events (`CurrentSessionChanged`, `SessionsChanged`, `MediaPropertiesChanged`,
+  `PlaybackInfoChanged`, `TimelinePropertiesChanged`) and refreshes the timeline every 500 ms;
+  `poll()` returns deduplicated `Update { track, at }` snapshots and dropping the handle stops the
+  worker.
+- Transport controls: `send(Command)` drives `Play`, `Pause`, `Toggle`, `Next`, `Previous` and
+  `Seek(milliseconds)` on the current session.
+- `Track`: title, artist (album artist fallback), album, source app ID, playing state, transport
+  capabilities, timeline position/duration in milliseconds and `Option<Arc<Artwork>>`.
+  `Update::position_ms(now)` advances the position locally while playing.
+- `Artwork`: premultiplied BGRA8 cover art decoded through WIC (`BitmapDecoder`), oriented by EXIF
+  and scaled down to at most 256 px on the longest edge, with `rgba()` straight-alpha conversion for
+  palette extraction.
+- `selftest::run()`: now also starts and stops the media worker, checking the SMTC session manager.
+- Unit tests for timeline conversion, seek ticks, local position advance, artwork scaling,
+  validation and BGRA-to-RGBA conversion.
+
+**Workspace**
+
+- `windows` features extended with `Graphics_Imaging`, `Media_Control` and `Storage_Streams`.
+
 ### Added — phase 4 (`ab59bb7`)
 
 **`buddy-platform`**
