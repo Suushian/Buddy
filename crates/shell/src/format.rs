@@ -1,6 +1,9 @@
 //! Pure formatting and small calculations used by the island's four views.
 
 use buddy_platform::{Network, Power};
+use std::time::Duration;
+
+const TAU: f32 = std::f32::consts::TAU;
 
 const WEEKDAYS: [&str; 7] = [
     "Sunday",
@@ -33,6 +36,8 @@ const WAVE: [f32; 31] = [
 ];
 /// How much the bars are flattened while the track is paused.
 const PAUSED_SCALE: f32 = 0.32;
+/// Seconds for one full cycle of the playing wave animation.
+const WAVE_PERIOD_SECS: f32 = 0.9;
 
 /// `HH:MM` in 24-hour time.
 pub fn clock_text(hour: u16, minute: u16) -> String {
@@ -70,18 +75,46 @@ pub fn network_text(network: &Network) -> &'static str {
     }
 }
 
-/// `count` bar heights in `0.0..=1.0`, flattened while paused.
-pub fn wave_heights(count: usize, playing: bool) -> Vec<f32> {
+/// `count` bar heights in `0.0..=1.0`. While playing the bars ripple with `phase` (in turns,
+/// `0.0..1.0`); while paused they are flattened and the phase is ignored.
+pub fn wave_heights(count: usize, playing: bool, phase: f32) -> Vec<f32> {
     if count == 0 {
         return Vec::new();
     }
+    let wave_phase = TAU * phase.rem_euclid(1.0);
     (0..count)
         .map(|index| {
-            let level = WAVE[(index * WAVE.len() / count) % WAVE.len()];
-            let level = if playing { level } else { level * PAUSED_SCALE };
+            let base = WAVE[(index * WAVE.len() / count) % WAVE.len()];
+            let level = if playing {
+                let position = TAU * index as f32 / count as f32;
+                let ripple = base * (0.80 + 0.20 * (position * 2.0 + wave_phase).sin())
+                    + 0.08 * (position * 3.0 - wave_phase * 2.0 + 1.3).sin();
+                ripple.clamp(0.10, 1.0)
+            } else {
+                base * PAUSED_SCALE
+            };
             level.clamp(0.0, 1.0)
         })
         .collect()
+}
+
+/// Animation phase in thousandths of a cycle for the given elapsed time.
+pub fn wave_phase(elapsed: Duration) -> u16 {
+    let turns = (elapsed.as_secs_f32() / WAVE_PERIOD_SECS).fract();
+    ((turns * 1000.0).round() as u16) % 1000
+}
+
+/// Playback time as `M:SS`, or `H:MM:SS` past an hour.
+pub fn time_text(ms: u64) -> String {
+    let total = ms / 1000;
+    let seconds = total % 60;
+    let minutes = (total / 60) % 60;
+    let hours = total / 3600;
+    if hours > 0 {
+        format!("{hours}:{minutes:02}:{seconds:02}")
+    } else {
+        format!("{minutes}:{seconds:02}")
+    }
 }
 
 /// Seek target in milliseconds for a click at `fraction` along the progress bar.
@@ -163,17 +196,46 @@ mod tests {
 
     #[test]
     fn wave_heights_stay_in_range_and_flatten_when_paused() {
-        assert!(wave_heights(0, true).is_empty());
-        let playing = wave_heights(31, true);
-        let paused = wave_heights(31, false);
-        assert_eq!(playing.len(), 31);
+        assert!(wave_heights(0, true, 0.0).is_empty());
+        let paused = wave_heights(31, false, 0.0);
         assert_eq!(paused.len(), 31);
-        assert!(playing.iter().all(|h| (0.0..=1.0).contains(h)));
         assert!(paused.iter().all(|h| (0.0..=1.0).contains(h)));
-        for (a, b) in playing.iter().zip(&paused) {
-            assert!(b <= a);
+        assert!(paused.iter().all(|h| *h <= 0.32));
+        for phase in [0.0, 0.25, 0.5, 0.75, 1.0] {
+            let playing = wave_heights(31, true, phase);
+            assert_eq!(playing.len(), 31);
+            assert!(playing.iter().all(|h| (0.0..=1.0).contains(h)));
+            for (a, b) in playing.iter().zip(&paused) {
+                assert!(b <= a);
+            }
+            // Paused bars ignore the phase.
+            assert_eq!(wave_heights(31, false, phase), paused);
         }
-        assert_eq!(wave_heights(5, true).len(), 5);
+        assert_eq!(wave_heights(5, true, 0.0).len(), 5);
+        // The phase changes the playing heights.
+        assert_ne!(wave_heights(31, true, 0.0), wave_heights(31, true, 0.25));
+    }
+
+    #[test]
+    fn wave_phase_wraps_within_a_cycle() {
+        assert_eq!(wave_phase(Duration::ZERO), 0);
+        assert!(wave_phase(Duration::from_millis(450)) > 400);
+        assert!(wave_phase(Duration::from_secs(1)) < 400);
+        let period = Duration::from_secs_f32(WAVE_PERIOD_SECS);
+        assert!(wave_phase(period * 2) < 10 || wave_phase(period * 2) > 990);
+        for ms in [0, 100, 250, 500, 750, 1000, 1234] {
+            assert!(wave_phase(Duration::from_millis(ms)) < 1000);
+        }
+    }
+
+    #[test]
+    fn playback_times_use_minutes_and_optional_hours() {
+        assert_eq!(time_text(0), "0:00");
+        assert_eq!(time_text(59_999), "0:59");
+        assert_eq!(time_text(65_000), "1:05");
+        assert_eq!(time_text(3_600_000), "1:00:00");
+        assert_eq!(time_text(3_665_000), "1:01:05");
+        assert_eq!(time_text(59 * 60_000 + 59_000), "59:59");
     }
 
     #[test]

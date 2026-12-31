@@ -221,6 +221,7 @@ pub fn run() -> Result<()> {
                 OverlayEvent::OutsideClick => {
                     state.apply(Input::OutsideClick);
                 }
+                OverlayEvent::Move { .. } | OverlayEvent::ThemeChanged => {}
                 OverlayEvent::ScaleChanged(scale) => {
                     preview.repaint(scale)?;
                     view = state.view();

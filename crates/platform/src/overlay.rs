@@ -23,7 +23,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     ShowWindow, UnhookWindowsHookEx, GWLP_USERDATA, HHOOK, HICON, HWND_TOPMOST, IDC_ARROW,
     MSLLHOOKSTRUCT, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SW_HIDE, WH_MOUSE_LL,
     WINDOW_EX_STYLE, WM_DPICHANGED, WM_LBUTTONDOWN, WM_MBUTTONDOWN, WM_MOUSEMOVE, WM_NCDESTROY,
-    WM_RBUTTONDOWN, WM_TIMER, WNDCLASSW, WNDCLASS_STYLES, WS_EX_NOACTIVATE,
+    WM_RBUTTONDOWN, WM_SETTINGCHANGE, WM_TIMER, WNDCLASSW, WNDCLASS_STYLES, WS_EX_NOACTIVATE,
     WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 
@@ -90,12 +90,17 @@ impl Default for OverlayOptions {
 pub enum OverlayEvent {
     /// The pointer rested on the capsule for about 80 ms (`true`), or left it (`false`).
     Hover(bool),
+    /// The pointer moved over the capsule at `(x, y)` in logical pixels from the overlay's
+    /// top-left corner.
+    Move { x: f32, y: f32 },
     /// The capsule was clicked at `(x, y)` in logical pixels from the overlay's top-left corner.
     Click { x: f32, y: f32 },
     /// A click landed outside the capsule while the island was open.
     OutsideClick,
     /// The monitor's scale changed; the shell should repaint at this scale.
     ScaleChanged(f32),
+    /// A system setting such as the app colour mode changed; the shell should refresh its palette.
+    ThemeChanged,
 }
 
 #[derive(Clone, Copy)]
@@ -453,6 +458,13 @@ unsafe extern "system" fn overlay_proc(
                     state.timer_running = true;
                 }
             }
+            let scale = state
+                .layout
+                .try_borrow()
+                .map(|layout| layout.scale)
+                .unwrap_or(1.0);
+            let (x, y) = logical_position(lparam, scale);
+            let _ = state.sender.send(OverlayEvent::Move { x, y });
             LRESULT(0)
         }
         WM_MOUSELEAVE => {
@@ -484,8 +496,12 @@ unsafe extern "system" fn overlay_proc(
                 .try_borrow()
                 .map(|layout| layout.scale)
                 .unwrap_or(1.0);
-            let (x, y) = click_position(lparam, scale);
+            let (x, y) = logical_position(lparam, scale);
             let _ = state.sender.send(OverlayEvent::Click { x, y });
+            LRESULT(0)
+        }
+        WM_SETTINGCHANGE => {
+            let _ = state.sender.send(OverlayEvent::ThemeChanged);
             LRESULT(0)
         }
         WM_DPICHANGED => {
@@ -504,7 +520,7 @@ unsafe extern "system" fn overlay_proc(
 }
 
 /// Client coordinates carried by a mouse message, converted to logical pixels.
-fn click_position(lparam: LPARAM, scale: f32) -> (f32, f32) {
+fn logical_position(lparam: LPARAM, scale: f32) -> (f32, f32) {
     let x = (lparam.0 & 0xFFFF) as u16 as i16 as f32;
     let y = ((lparam.0 >> 16) & 0xFFFF) as u16 as i16 as f32;
     let scale = if scale > 0.0 { scale } else { 1.0 };
@@ -555,9 +571,9 @@ mod tests {
     fn clicks_are_reported_in_logical_pixels() {
         let packed =
             |x: i16, y: i16| LPARAM(((y as u16 as usize) << 16 | (x as u16 as usize)) as isize);
-        assert_eq!(click_position(packed(100, 40), 2.0), (50.0, 20.0));
-        assert_eq!(click_position(packed(120, 8), 1.0), (120.0, 8.0));
-        assert_eq!(click_position(packed(120, 8), 0.0), (120.0, 8.0));
+        assert_eq!(logical_position(packed(100, 40), 2.0), (50.0, 20.0));
+        assert_eq!(logical_position(packed(120, 8), 1.0), (120.0, 8.0));
+        assert_eq!(logical_position(packed(120, 8), 0.0), (120.0, 8.0));
     }
 
     #[test]

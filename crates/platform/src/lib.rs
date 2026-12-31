@@ -9,6 +9,7 @@ pub mod screen;
 pub mod selftest;
 pub mod single;
 pub mod status;
+pub mod theme;
 pub mod tray;
 
 pub use media::{Artwork, Media, Track, Update};

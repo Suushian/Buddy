@@ -32,6 +32,10 @@ pub struct Layout {
     pub artist: Option<Rect>,
     pub wave: Option<Rect>,
     pub progress: Option<Rect>,
+    /// Elapsed playback time, under the left end of the progress bar.
+    pub elapsed: Option<Rect>,
+    /// Track length, under the right end of the progress bar.
+    pub total: Option<Rect>,
     pub prev: Option<Rect>,
     pub play: Option<Rect>,
     pub next: Option<Rect>,
@@ -57,6 +61,8 @@ pub fn layout(view: View) -> Layout {
         artist: None,
         wave: None,
         progress: None,
+        elapsed: None,
+        total: None,
         prev: None,
         play: None,
         next: None,
@@ -118,6 +124,18 @@ pub fn layout(view: View) -> Layout {
                 y: 102.0,
                 w: w - 2.0 * PAD,
                 h: 4.0,
+            });
+            l.elapsed = Some(Rect {
+                x: PAD,
+                y: 106.0,
+                w: 64.0,
+                h: 14.0,
+            });
+            l.total = Some(Rect {
+                x: w - PAD - 64.0,
+                y: 106.0,
+                w: 64.0,
+                h: 14.0,
             });
             // 32×32 buttons centred on the capsule's midline, 16 px apart.
             const BUTTON: f32 = 32.0;
@@ -220,6 +238,8 @@ impl Layout {
             self.artist,
             self.wave,
             self.progress,
+            self.elapsed,
+            self.total,
             self.prev,
             self.play,
             self.next,
@@ -281,9 +301,10 @@ mod tests {
         let media = layout(View::ExtendedMedia);
         assert!(media.artwork.is_some() && media.title.is_some() && media.artist.is_some());
         assert!(media.wave.is_some() && media.progress.is_some());
+        assert!(media.elapsed.is_some() && media.total.is_some());
         assert!(media.prev.is_some() && media.play.is_some() && media.next.is_some());
         assert!(media.clock.is_none() && media.battery.is_none());
-        assert_eq!(media.content().count(), 8);
+        assert_eq!(media.content().count(), 10);
 
         let ext_idle = layout(View::ExtendedIdle);
         assert!(ext_idle.clock.is_some() && ext_idle.date.is_some());
@@ -301,6 +322,8 @@ mod tests {
             ("artist", l.artist),
             ("wave", l.wave),
             ("progress", l.progress),
+            ("elapsed", l.elapsed),
+            ("total", l.total),
             ("prev", l.prev),
             ("play", l.play),
             ("next", l.next),
