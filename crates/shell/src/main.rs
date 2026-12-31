@@ -1,5 +1,8 @@
 //! Buddy: a Dynamic Island for Windows 11.
 
+mod format;
+mod host;
+mod island;
 mod overlay_demo;
 
 use std::process::ExitCode;
@@ -56,10 +59,13 @@ fn run_selftest() -> std::result::Result<Vec<&'static str>, String> {
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match parse(&args) {
-        Command::Show => {
-            eprintln!("buddy: the island is not implemented yet; see README.md for the roadmap");
-            ExitCode::from(1)
-        }
+        Command::Show => match island::run() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("buddy: the island could not start: {error}");
+                ExitCode::from(1)
+            }
+        },
         Command::Selftest => match run_selftest() {
             Ok(checks) => {
                 println!("selftest: ok");

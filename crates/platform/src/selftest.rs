@@ -81,6 +81,12 @@ pub fn run() -> Result<Vec<&'static str>> {
     drop(media);
     checks.push("SMTC session manager");
 
+    let (power, _network) = crate::status::sample();
+    if power.percent.is_some_and(|percent| percent > 100) {
+        return Err(fail("the battery reading is out of range"));
+    }
+    checks.push("power and network status");
+
     let tray = Tray::new()?;
     drop(tray);
     checks.push("tray icon");

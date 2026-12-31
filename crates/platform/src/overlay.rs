@@ -90,8 +90,8 @@ impl Default for OverlayOptions {
 pub enum OverlayEvent {
     /// The pointer rested on the capsule for about 80 ms (`true`), or left it (`false`).
     Hover(bool),
-    /// The capsule was clicked.
-    Click,
+    /// The capsule was clicked at `(x, y)` in logical pixels from the overlay's top-left corner.
+    Click { x: f32, y: f32 },
     /// A click landed outside the capsule while the island was open.
     OutsideClick,
     /// The monitor's scale changed; the shell should repaint at this scale.
@@ -479,7 +479,13 @@ unsafe extern "system" fn overlay_proc(
             LRESULT(0)
         }
         WM_LBUTTONDOWN => {
-            let _ = state.sender.send(OverlayEvent::Click);
+            let scale = state
+                .layout
+                .try_borrow()
+                .map(|layout| layout.scale)
+                .unwrap_or(1.0);
+            let (x, y) = click_position(lparam, scale);
+            let _ = state.sender.send(OverlayEvent::Click { x, y });
             LRESULT(0)
         }
         WM_DPICHANGED => {
@@ -495,6 +501,14 @@ unsafe extern "system" fn overlay_proc(
         }
         _ => DefWindowProcW(hwnd, message, wparam, lparam),
     }
+}
+
+/// Client coordinates carried by a mouse message, converted to logical pixels.
+fn click_position(lparam: LPARAM, scale: f32) -> (f32, f32) {
+    let x = (lparam.0 & 0xFFFF) as u16 as i16 as f32;
+    let y = ((lparam.0 >> 16) & 0xFFFF) as u16 as i16 as f32;
+    let scale = if scale > 0.0 { scale } else { 1.0 };
+    (x / scale, y / scale)
 }
 
 unsafe extern "system" fn mouse_hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
@@ -535,6 +549,15 @@ mod tests {
         assert!(square.contains(0.0, 0.0));
         assert!(square.contains(10.0, 10.0));
         assert!(!square.contains(10.1, 5.0));
+    }
+
+    #[test]
+    fn clicks_are_reported_in_logical_pixels() {
+        let packed =
+            |x: i16, y: i16| LPARAM(((y as u16 as usize) << 16 | (x as u16 as usize)) as isize);
+        assert_eq!(click_position(packed(100, 40), 2.0), (50.0, 20.0));
+        assert_eq!(click_position(packed(120, 8), 1.0), (120.0, 8.0));
+        assert_eq!(click_position(packed(120, 8), 0.0), (120.0, 8.0));
     }
 
     #[test]

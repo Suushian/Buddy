@@ -1,0 +1,213 @@
+//! Pure formatting and small calculations used by the island's four views.
+
+use buddy_platform::{Network, Power};
+
+const WEEKDAYS: [&str; 7] = [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+];
+const MONTHS: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
+
+/// Bar heights for the extended wave, as fractions of the wave area's height.
+const WAVE: [f32; 31] = [
+    0.18, 0.42, 0.72, 0.95, 0.55, 0.30, 0.62, 0.88, 0.46, 0.22, 0.38, 0.70, 1.00, 0.66, 0.34, 0.52,
+    0.80, 0.58, 0.26, 0.44, 0.74, 0.92, 0.60, 0.36, 0.50, 0.82, 0.64, 0.28, 0.46, 0.56, 0.32,
+];
+/// How much the bars are flattened while the track is paused.
+const PAUSED_SCALE: f32 = 0.32;
+
+/// `HH:MM` in 24-hour time.
+pub fn clock_text(hour: u16, minute: u16) -> String {
+    format!("{hour:02}:{minute:02}")
+}
+
+/// Local date such as `Thursday, 31 December`. Falls back to an ISO date for bad input.
+pub fn date_text(year: u16, month: u16, day: u16, weekday: u16) -> String {
+    let weekday = WEEKDAYS.get(weekday as usize).copied();
+    let month_name = month
+        .checked_sub(1)
+        .and_then(|index| MONTHS.get(index as usize).copied());
+    match (weekday, month_name) {
+        (Some(weekday), Some(month)) => format!("{weekday}, {day} {month}"),
+        (None, Some(month)) => format!("{day} {month} {year}"),
+        _ => format!("{year:04}-{month:02}-{day:02}"),
+    }
+}
+
+/// Battery chip label.
+pub fn power_text(power: &Power) -> String {
+    match power.percent {
+        Some(percent) if power.charging => format!("{percent}% charging"),
+        Some(percent) => format!("{percent}%"),
+        None => "AC power".to_owned(),
+    }
+}
+
+/// Network chip label.
+pub fn network_text(network: &Network) -> &'static str {
+    if network.online {
+        "Online"
+    } else {
+        "Offline"
+    }
+}
+
+/// `count` bar heights in `0.0..=1.0`, flattened while paused.
+pub fn wave_heights(count: usize, playing: bool) -> Vec<f32> {
+    if count == 0 {
+        return Vec::new();
+    }
+    (0..count)
+        .map(|index| {
+            let level = WAVE[(index * WAVE.len() / count) % WAVE.len()];
+            let level = if playing { level } else { level * PAUSED_SCALE };
+            level.clamp(0.0, 1.0)
+        })
+        .collect()
+}
+
+/// Seek target in milliseconds for a click at `fraction` along the progress bar.
+/// `None` when the track has no known duration.
+pub fn seek_target(fraction: f32, duration_ms: u64) -> Option<u64> {
+    if duration_ms == 0 {
+        return None;
+    }
+    let target = (fraction.clamp(0.0, 1.0) as f64 * duration_ms as f64).round();
+    Some((target as u64).min(duration_ms))
+}
+
+/// Playback progress as thousandths (`0..=1000`) for the painted progress bar.
+pub fn progress_permille(position_ms: u64, duration_ms: u64) -> u16 {
+    if duration_ms == 0 {
+        return 0;
+    }
+    let ratio = (position_ms.min(duration_ms) as f64 / duration_ms as f64).clamp(0.0, 1.0);
+    (ratio * 1000.0).round() as u16
+}
+
+/// Title and artist with friendly fallbacks for an untitled session.
+pub fn track_labels(title: &str, artist: &str) -> (String, String) {
+    let title = title.trim();
+    let artist = artist.trim();
+    (
+        if title.is_empty() {
+            "Unknown title".to_owned()
+        } else {
+            title.to_owned()
+        },
+        if artist.is_empty() {
+            "Unknown artist".to_owned()
+        } else {
+            artist.to_owned()
+        },
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clock_pads_hours_and_minutes() {
+        assert_eq!(clock_text(0, 0), "00:00");
+        assert_eq!(clock_text(9, 5), "09:05");
+        assert_eq!(clock_text(23, 59), "23:59");
+    }
+
+    #[test]
+    fn date_names_the_weekday_and_month() {
+        assert_eq!(date_text(2026, 12, 31, 4), "Thursday, 31 December");
+        assert_eq!(date_text(2026, 1, 1, 0), "Sunday, 1 January");
+        assert_eq!(date_text(2026, 6, 15, 9), "15 June 2026");
+        assert_eq!(date_text(2026, 13, 1, 1), "2026-13-01");
+    }
+
+    #[test]
+    fn power_and_network_labels_are_human_readable() {
+        assert_eq!(
+            power_text(&Power {
+                percent: Some(82),
+                charging: false
+            }),
+            "82%"
+        );
+        assert_eq!(
+            power_text(&Power {
+                percent: Some(42),
+                charging: true
+            }),
+            "42% charging"
+        );
+        assert_eq!(power_text(&Power::default()), "AC power");
+        assert_eq!(network_text(&Network { online: true }), "Online");
+        assert_eq!(network_text(&Network { online: false }), "Offline");
+    }
+
+    #[test]
+    fn wave_heights_stay_in_range_and_flatten_when_paused() {
+        assert!(wave_heights(0, true).is_empty());
+        let playing = wave_heights(31, true);
+        let paused = wave_heights(31, false);
+        assert_eq!(playing.len(), 31);
+        assert_eq!(paused.len(), 31);
+        assert!(playing.iter().all(|h| (0.0..=1.0).contains(h)));
+        assert!(paused.iter().all(|h| (0.0..=1.0).contains(h)));
+        for (a, b) in playing.iter().zip(&paused) {
+            assert!(b <= a);
+        }
+        assert_eq!(wave_heights(5, true).len(), 5);
+    }
+
+    #[test]
+    fn seek_targets_are_clamped_to_the_track() {
+        assert_eq!(seek_target(0.5, 10_000), Some(5_000));
+        assert_eq!(seek_target(0.0, 10_000), Some(0));
+        assert_eq!(seek_target(1.0, 10_000), Some(10_000));
+        assert_eq!(seek_target(-1.0, 10_000), Some(0));
+        assert_eq!(seek_target(2.0, 10_000), Some(10_000));
+        assert_eq!(seek_target(0.5, 0), None);
+    }
+
+    #[test]
+    fn progress_is_reported_in_thousandths_and_clamped() {
+        assert_eq!(progress_permille(0, 10_000), 0);
+        assert_eq!(progress_permille(2_500, 10_000), 250);
+        assert_eq!(progress_permille(10_000, 10_000), 1000);
+        assert_eq!(progress_permille(25_000, 10_000), 1000);
+        assert_eq!(progress_permille(5_000, 0), 0);
+    }
+
+    #[test]
+    fn empty_track_fields_get_fallbacks() {
+        assert_eq!(
+            track_labels("  Midnight City ", " M83 "),
+            ("Midnight City".to_owned(), "M83".to_owned())
+        );
+        assert_eq!(
+            track_labels("", ""),
+            ("Unknown title".to_owned(), "Unknown artist".to_owned())
+        );
+        assert_eq!(
+            track_labels("Song", "   "),
+            ("Song".to_owned(), "Unknown artist".to_owned())
+        );
+    }
+}

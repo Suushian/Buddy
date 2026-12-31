@@ -13,14 +13,10 @@ use buddy_platform::{
 use buddy_shapes::{rect, rgb, Palette};
 use std::rc::Rc;
 use windows::core::*;
-use windows::Win32::Graphics::Dwm::DwmExtendFrameIntoClientArea;
 use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
-use windows::Win32::System::WinRT::Composition::ICompositorDesktopInterop;
-use windows::Win32::UI::Controls::MARGINS;
 use windows::Win32::UI::WindowsAndMessaging::{
     DispatchMessageW, GetMessageW, PostQuitMessage, TranslateMessage, MSG,
 };
-use windows::UI::Composition::ContainerVisual;
 
 const OVERLAY: (f32, f32) = (360.0, 200.0);
 const MARGIN_TOP: f32 = 6.0;
@@ -40,25 +36,6 @@ fn shape_for(view: View, scale: f32) -> Shape {
     Shape::new(x * scale, y * scale, w * scale, h * scale, r * scale)
 }
 
-fn attach(gfx: &Rc<Gfx>, hwnd: windows::Win32::Foundation::HWND) -> Result<ContainerVisual> {
-    unsafe {
-        let margins = MARGINS {
-            cxLeftWidth: -1,
-            cxRightWidth: -1,
-            cyTopHeight: -1,
-            cyBottomHeight: -1,
-        };
-        let _ = DwmExtendFrameIntoClientArea(hwnd, &margins);
-        let target = gfx
-            .compositor
-            .cast::<ICompositorDesktopInterop>()?
-            .CreateDesktopWindowTarget(hwnd, false)?;
-        let root = gfx.compositor.CreateContainerVisual()?;
-        target.SetRoot(&root)?;
-        Ok(root)
-    }
-}
-
 struct Preview {
     gfx: Rc<Gfx>,
     glass: Glass,
@@ -70,7 +47,7 @@ struct Preview {
 impl Preview {
     fn new(overlay: &Overlay) -> Result<Self> {
         let gfx = Gfx::new()?;
-        let root = attach(&gfx, overlay.hwnd())?;
+        let root = crate::host::attach(&gfx, overlay.hwnd())?;
         let scale = overlay.scale();
         let palette = Palette::new(true, rgb(ACCENT), 0.62);
 
@@ -238,7 +215,7 @@ pub fn run() -> Result<()> {
                 OverlayEvent::Hover(hovered) => {
                     state.apply(Input::Hover(hovered));
                 }
-                OverlayEvent::Click => {
+                OverlayEvent::Click { .. } => {
                     state.apply(Input::Click);
                 }
                 OverlayEvent::OutsideClick => {
