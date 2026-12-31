@@ -6,6 +6,38 @@ All notable changes to Buddy are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added — phase 4 (`ab59bb7`)
+
+**`buddy-platform`**
+
+- `dpi`: per-monitor v2 awareness (idempotent), DPI-to-scale conversion, window and monitor scale
+  queries, logical-to-physical pixel rounding.
+- `screen`: physical-pixel `Bounds` and `Monitor` (full area, work area, DPI), primary monitor and
+  monitor-from-window queries.
+- `Overlay`: topmost, non-activating, tool-window overlay with `WS_EX_NOREDIRECTIONBITMAP`, centred at
+  the top of the work area; rounded `HitArea` window region for click-through outside the capsule;
+  show/hide; `hwnd()`, `scale()`, `bounds()`, `hit_area()`; low-level mouse hook while extended for
+  `OutsideClick` without swallowing the click; 80 ms hover intent before `Hover(true)` and immediate
+  `Hover(false)` on leave; `Click`; `WM_DPICHANGED` re-layout with `ScaleChanged(scale)`; event polling.
+- `Tray`: notification-area icon with Show/Quit menu, left-click activation, `TaskbarCreated` re-add
+  after Explorer restarts, removal on drop; `TrayEvent` / `TrayCommand` polling.
+- `Instance`: named-mutex single-instance guard that refuses a second Buddy and releases on drop.
+- `selftest::run()`: DPI awareness, monitor geometry/scale, single-instance mutex, overlay window
+  styles/hit area/show/hide/hook and tray icon checks.
+- Unit tests for DPI scale and pixel rounding, bounds geometry, single instance, rounded hit-testing,
+  overlay defaults/styles and tray menu ids.
+
+**Shell and workspace**
+
+- `buddy --demo-overlay`: live preview of the overlay — compact clock capsule expanding on hover or
+  click with the phase-2 springs, closing on leave or outside click, repainting and updating its hit
+  area on DPI change, exiting through the tray menu, guarded by the single-instance mutex.
+- `buddy --selftest` now runs the platform checks after the compositor checks.
+- `buddy-platform` depends on `windows`; `buddy-shell` depends on `buddy-core`, `buddy-motion`,
+  `buddy-platform`, `buddy-shapes` and `windows`.
+- Workspace `windows` features extended with `Win32_Security`, `Win32_System_Threading`,
+  `Win32_UI_Input_KeyboardAndMouse` and `Win32_UI_Shell`; `Cargo.lock` updated.
+
 ### Added — phase 3 (`d36fb8b`)
 
 **`buddy-compose`**

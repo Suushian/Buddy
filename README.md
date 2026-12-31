@@ -11,20 +11,23 @@ painted, and the `windows` crate for the Win32 and WinRT surface.
 
 ## Project status
 
-- **Latest code commit on `main`:** `d36fb8b` — *ci: run the compositor selftest*
-  (this document update and `CHANGELOG.md` follow it)
-- **Completed phases:** 1 of 8 (workspace, toolchain pin, CI), 2 of 8 (motion, shapes, core) and
-  3 of 8 (compose: compositor glass, painted layers, `--selftest`, `--demo-glass`).
-- **Next phase:** 4 — `buddy-platform` overlay windows (click-through, DPI, tray, single instance).
+- **Latest code commit on `main`:** `ab59bb7` — *feat: add the platform layer for overlay windows,
+  DPI, tray and single instance* (this document update and `CHANGELOG.md` follow it)
+- **Completed phases:** 1 of 8 (workspace, toolchain pin, CI), 2 of 8 (motion, shapes, core),
+  3 of 8 (compose: compositor glass, painted layers, `--selftest`, `--demo-glass`) and
+  4 of 8 (platform: overlay window, click-through, DPI, tray, single instance, `--demo-overlay`).
+- **Next phase:** 5 — `platform::media` (SMTC sessions, transport controls, artwork decoding).
   Not started.
-- **CI:** green on `windows-latest` for `d36fb8b` — format, clippy, tests, `buddy --selftest` and the
-  release build.
+- **CI:** green on `windows-latest` for `ab59bb7` — format, clippy, tests, `buddy --selftest` (config
+  and platform checks) and the release build.
 - **Repository:** clean working tree, only `main` exists; phase branches are merged and deleted.
-- **What runs today:** `buddy-motion`, `buddy-shapes`, `buddy-core` and `buddy-compose` are implemented
-  and tested as libraries. `buddy.exe --selftest` paints offscreen and builds a piece of glass and a
-  compositor surface on the running desktop; `buddy.exe --demo-glass` opens a small window with the
-  glass, shadow, painted text/artwork and wave. The island itself (overlay windows, media, the four
-  states) arrives in phases 4–7.
+- **What runs today:** `buddy-motion`, `buddy-shapes`, `buddy-core`, `buddy-compose` and
+  `buddy-platform` are implemented and tested as libraries. `buddy.exe --selftest` checks offscreen
+  painting, the compositor glass and surface, DPI awareness, the primary monitor, single instance, the
+  overlay window styles/hit area/click-through and the tray icon; `buddy.exe --demo-glass` opens a small
+  window with the glass, shadow, painted text/artwork and wave; `buddy.exe --demo-overlay` opens the
+  real overlay preview with the capsule, hover/click expansion, outside-click closing, the tray menu
+  and the single-instance guard. The island itself with real media arrives in phases 5–7.
 
 See [CHANGELOG.md](CHANGELOG.md) for what each commit added.
 
@@ -49,11 +52,11 @@ whatever is underneath.
 | Shapes | `buddy-shapes` | none | Colours, cover-derived palettes, rectangles | done |
 | Core | `buddy-core` | `buddy-shapes` | State machine, layout, hit testing | done |
 | Compose | `buddy-compose` | `windows`, `windows-core`, `windows-numerics`, `buddy-motion`, `buddy-shapes` | Glass, shadows, text and painted layers on the compositor | done |
-| Platform | `buddy-platform` | `windows` | Media sessions (SMTC), artwork decoding, overlay windows, tray, power | planned |
-| Shell | `buddy-shell` | all of the above | State, views, input and the message loop; builds `buddy.exe` | planned |
+| Platform | `buddy-platform` | `windows` | Overlay windows, DPI, tray, single instance; then media sessions and artwork | done |
+| Shell | `buddy-shell` | all of the above | State, views, input and the message loop; builds `buddy.exe` | in progress |
 
-The first four crates are implemented; `buddy-platform` is still an empty stub and `buddy-shell` holds
-only the CLI entry point (plus the phase 3 selftest and glass demo). The `windows`, `windows-core` and
+The first five crates are implemented; `buddy-shell` holds the CLI entry point and the phase 3/4
+demos, while the four-state island itself arrives in phases 5–7. The `windows`, `windows-core` and
 `windows-numerics` versions are pinned in the workspace manifest (`=0.62.2` for the first two), and
 `rust-toolchain.toml` pins Rust 1.90.0.
 
@@ -123,6 +126,39 @@ only the CLI entry point (plus the phase 3 selftest and glass demo). The `window
 - `demo::demo_glass()` — `buddy --demo-glass`: a topmost popup window with the glass over the desktop,
   example artwork, title/artist, wave, progress bar and transport controls; click or Esc closes it.
 
+### `buddy-platform`
+
+- `dpi` — `enable_per_monitor_v2()` (idempotent), `scale_of(dpi)` (96 DPI = `1.0`), `scale_for_window`,
+  `scale_for_monitor`, `to_pixels(logical, scale)`.
+- `screen` — `Bounds { x, y, width, height }` in physical pixels with `right`, `bottom`, `centered_x`
+  and `contains`; `Monitor { bounds, work, dpi }` with `scale()`; `primary_monitor()` and
+  `monitor_from_window(hwnd)`.
+- `Overlay` — the transparent island window: topmost popup with `WS_EX_NOACTIVATE`,
+  `WS_EX_TOOLWINDOW`, `WS_EX_TOPMOST` and `WS_EX_NOREDIRECTIONBITMAP`, centred at the top of the
+  primary monitor's work area (`OverlayOptions { width, height, margin_top }` in logical pixels).
+  `set_hit_area(HitArea { x, y, w, h, radius })` installs a rounded window region in physical pixels so
+  only the capsule receives mouse input and everything around it clicks through; `show()` shows without
+  activating or taking focus; `hide()`; `hwnd()`, `scale()`, `bounds()`, `hit_area()`, `is_visible()`.
+  `set_extended(true)` installs a low-level mouse hook that reports clicks outside the capsule as
+  `OverlayEvent::OutsideClick` without swallowing them. `poll()` returns `Hover(bool)` after the pointer
+  rests on the capsule for about 80 ms (and `false` on leave), `Click`, `OutsideClick` and
+  `ScaleChanged(scale)`; `WM_DPICHANGED` re-centres and resizes the window, renews the region and
+  reports the new scale.
+- `Tray` — notification-area icon with a `Show Buddy` / `Quit Buddy` menu. `poll()` returns
+  `TrayEvent::Activate` (icon click) or `TrayEvent::Command(TrayCommand::Show | Quit)`; the icon is
+  re-added when Explorer restarts (`TaskbarCreated`) and removed on drop.
+- `Instance` — named-mutex single-instance guard: `Instance::acquire()` returns `None` when another
+  Buddy already owns it; dropping it releases the mutex.
+- `selftest::run()` — `buddy --selftest` checks DPI awareness, the primary monitor, the single-instance
+  mutex, the overlay window styles/hit area/show/hide/hook and the tray icon.
+
+### `buddy-shell`
+
+- `buddy --demo-overlay` — a working preview of the overlay: a compact clock capsule that expands on
+  hover or click with the phase-2 springs, closes when the pointer leaves or a click lands outside,
+  repaints and renews its hit area on DPI change, and exits from the tray menu; a second launch reports
+  that Buddy is already running.
+
 ## Roadmap
 
 | Phase | Scope | Status |
@@ -130,7 +166,7 @@ only the CLI entry point (plus the phase 3 selftest and glass demo). The `window
 | 1 | Workspace, toolchain pin, CI | done (`f5cdc93`) |
 | 2 | `motion`, `shapes`, `core`: springs, cover palettes, state machine, layouts | done (`b9eb2ed`) |
 | 3 | `compose`: compositor glass, painted layers, `--selftest`, `--demo-glass` | done (`d36fb8b`) |
-| 4 | `platform`: overlay windows, click-through, DPI, tray, single instance | planned |
+| 4 | `platform`: overlay windows, click-through, DPI, tray, single instance | done (`ab59bb7`) |
 | 5 | `platform::media`: SMTC worker, controls, artwork decoding | planned |
 | 6 | `shell`: the four states wired to real media and the clock | planned |
 | 7 | Motion, artwork and polish: springs, hover/click, cover-tinted glass, wave | planned |
@@ -147,8 +183,10 @@ no MSVC linker or Windows SDK. Pushing any branch or opening a pull request runs
 
 - `cargo fmt --all --check`
 - `cargo clippy --workspace --all-targets --locked` with `-Dwarnings`
-- `cargo test --workspace --locked` (includes tests that create the compositor and WARP device)
-- `cargo run --locked -p buddy-shell -- --selftest`
+- `cargo test --workspace --locked` (includes tests that create the compositor and WARP device and
+  take the single-instance mutex)
+- `cargo run --locked -p buddy-shell -- --selftest` (compositor and platform checks, including an
+  overlay window and tray icon on the runner's desktop)
 - `cargo build --release --locked -p buddy-shell` with `-Ctarget-feature=+crt-static` (no Visual C++
   runtime needed)
 
@@ -159,8 +197,9 @@ Rust 1.90+ and the MSVC build tools the same commands work locally.
 cargo test --workspace
 cargo build --release -p buddy-shell
 target/release/buddy.exe --version
-target/release/buddy.exe --selftest     # checks the compositor stack offscreen and on screen
-target/release/buddy.exe --demo-glass   # opens the glass and painter demo window
+target/release/buddy.exe --selftest       # checks the compositor and platform stacks offscreen and on screen
+target/release/buddy.exe --demo-glass     # opens the glass and painter demo window
+target/release/buddy.exe --demo-overlay   # opens the click-through overlay preview with tray menu
 ```
 
 ## License
