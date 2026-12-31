@@ -21,7 +21,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_LBUTTONDOWN, WM_PAINT, WNDCLASSW, WNDCLASS_STYLES, WS_EX_NOREDIRECTIONBITMAP,
     WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WS_VISIBLE,
 };
-use windows::Win32::UI::WindowsAndMessaging::{HCURSOR, HICON, IDC_ARROW};
+use windows::Win32::UI::WindowsAndMessaging::{HICON, IDC_ARROW};
 use windows_numerics::Vector3;
 
 const WINDOW_W: i32 = 420;
@@ -86,7 +86,7 @@ pub fn demo_glass() -> Result<()> {
             lpszClassName: class_name,
         };
         if RegisterClassW(&class) == 0 {
-            return Err(Error::from_win32());
+            return Err(Error::from_thread());
         }
 
         let screen_w = windows::Win32::UI::WindowsAndMessaging::GetSystemMetrics(

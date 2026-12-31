@@ -51,12 +51,15 @@ impl TextStyle {
 
 type FormatKey = (u32, u16, Align);
 
+type WidthKey = (String, u32, u16);
+type TextSize = (f32, f32);
+
 /// Fonts and stroke styles shared by every surface of one device.
 pub struct Shared {
     dwrite: IDWriteFactory,
     formats: RefCell<HashMap<FormatKey, IDWriteTextFormat>>,
     round: ID2D1StrokeStyle,
-    widths: RefCell<HashMap<(String, u32, u16), (f32, f32)>>,
+    widths: RefCell<HashMap<WidthKey, TextSize>>,
 }
 
 impl Shared {
@@ -242,7 +245,7 @@ impl<'a> Painter<'a> {
     ) -> Self {
         unsafe {
             dc.SetTransform(&base);
-            let _ = dc.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+            dc.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
         }
         Self {
             dc,
@@ -292,7 +295,8 @@ impl<'a> Painter<'a> {
 
     fn path(&self, points: &[(f32, f32)], closed: bool) -> Option<ID2D1PathGeometry> {
         let first = *points.first()?;
-        let geometry = unsafe { self.gfx.factory.CreatePathGeometry().ok()? };
+        let geometry: ID2D1PathGeometry =
+            unsafe { self.gfx.factory.CreatePathGeometry().ok()?.cast().ok()? };
         let sink = unsafe { geometry.Open().ok()? };
         unsafe {
             sink.BeginFigure(point(self.x(first.0), first.1), D2D1_FIGURE_BEGIN_FILLED);
@@ -301,7 +305,7 @@ impl<'a> Painter<'a> {
                 .map(|&(x, y)| point(self.x(x), y))
                 .collect();
             if !rest.is_empty() {
-                let _ = sink.AddLines(&rest);
+                sink.AddLines(&rest);
             }
             sink.EndFigure(if closed {
                 D2D1_FIGURE_END_CLOSED
@@ -362,9 +366,9 @@ impl<'a> Painter<'a> {
             return;
         };
         let ellipse = D2D1_ELLIPSE {
-            point: D2D_POINT_2F {
-                x: self.x(cx),
-                y: cy,
+            point: Vector2 {
+                X: self.x(cx),
+                Y: cy,
             },
             radiusX: radius,
             radiusY: radius,
@@ -382,9 +386,9 @@ impl<'a> Painter<'a> {
             return;
         };
         let ellipse = D2D1_ELLIPSE {
-            point: D2D_POINT_2F {
-                x: self.x(cx),
-                y: cy,
+            point: Vector2 {
+                X: self.x(cx),
+                Y: cy,
             },
             radiusX: radius,
             radiusY: radius,
@@ -425,7 +429,7 @@ impl<'a> Painter<'a> {
             return;
         };
         unsafe {
-            let _ = self.dc.FillGeometry(&geometry, &brush, None::<&ID2D1Brush>);
+            self.dc.FillGeometry(&geometry, &brush, None::<&ID2D1Brush>);
         }
     }
 
@@ -441,8 +445,7 @@ impl<'a> Painter<'a> {
             return;
         };
         unsafe {
-            let _ = self
-                .dc
+            self.dc
                 .DrawGeometry(&geometry, &brush, width, &self.gfx.shared.round);
         }
     }
@@ -480,7 +483,7 @@ impl<'a> Painter<'a> {
         };
         let area = self.physical(area);
         unsafe {
-            let _ = self.dc.DrawTextLayout(
+            self.dc.DrawTextLayout(
                 point(area.x, area.y),
                 &layout,
                 &brush,
@@ -533,18 +536,15 @@ impl<'a> Painter<'a> {
                 };
                 match self.dc.CreateLayer(None) {
                     Ok(layer) => {
-                        if self.dc.PushLayer(&params, &layer).is_ok() {
-                            Some(layer)
-                        } else {
-                            None
-                        }
+                        self.dc.PushLayer(&params, &layer);
+                        Some(layer)
                     }
                     Err(_) => None,
                 }
             } else {
                 None
             };
-            let _ = self.dc.DrawBitmap(
+            self.dc.DrawBitmap(
                 &bitmap,
                 Some(&to_rect(area)),
                 opacity,
@@ -553,7 +553,7 @@ impl<'a> Painter<'a> {
                 None,
             );
             if layer.is_some() {
-                let _ = self.dc.PopLayer();
+                self.dc.PopLayer();
             }
         }
     }
@@ -588,10 +588,12 @@ mod tests {
 
     #[test]
     fn wave_bars_stay_inside_their_area() {
-        let _ = windows::Win32::System::Com::CoInitializeEx(
-            None,
-            windows::Win32::System::Com::COINIT_MULTITHREADED,
-        );
+        unsafe {
+            let _ = windows::Win32::System::Com::CoInitializeEx(
+                None,
+                windows::Win32::System::Com::COINIT_MULTITHREADED,
+            );
+        }
         let gfx = Gfx::new().expect("graphics");
         let (w, h) = (64u32, 24u32);
         let pixels = gfx
@@ -613,10 +615,12 @@ mod tests {
 
     #[test]
     fn text_and_icons_paint_pixels() {
-        let _ = windows::Win32::System::Com::CoInitializeEx(
-            None,
-            windows::Win32::System::Com::COINIT_MULTITHREADED,
-        );
+        unsafe {
+            let _ = windows::Win32::System::Com::CoInitializeEx(
+                None,
+                windows::Win32::System::Com::COINIT_MULTITHREADED,
+            );
+        }
         let gfx = Gfx::new().expect("graphics");
         let (w, h) = (120u32, 36u32);
         let pixels = gfx
@@ -641,10 +645,12 @@ mod tests {
 
     #[test]
     fn bitmaps_draw_with_rounded_corners() {
-        let _ = windows::Win32::System::Com::CoInitializeEx(
-            None,
-            windows::Win32::System::Com::COINIT_MULTITHREADED,
-        );
+        unsafe {
+            let _ = windows::Win32::System::Com::CoInitializeEx(
+                None,
+                windows::Win32::System::Com::COINIT_MULTITHREADED,
+            );
+        }
         let gfx = Gfx::new().expect("graphics");
         let (w, h) = (16u32, 16u32);
         let image = Bitmap::new(w, h, vec![0x20; (w * h * 4) as usize]);

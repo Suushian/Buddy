@@ -12,12 +12,12 @@ use windows::Graphics::DirectX::{DirectXAlphaMode, DirectXPixelFormat};
 use windows::Win32::Foundation::{HMODULE, POINT, SIZE};
 use windows::Win32::Graphics::Direct2D::Common::*;
 use windows::Win32::Graphics::Direct2D::*;
-use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE;
+use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP};
 use windows::Win32::Graphics::Direct3D11::*;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 use windows::Win32::Graphics::Dxgi::IDXGIDevice;
 use windows::Win32::System::WinRT::Composition::{
-    ICompositionGraphicsDeviceInterop, ICompositorInterop,
+    ICompositionDrawingSurfaceInterop, ICompositionGraphicsDeviceInterop, ICompositorInterop,
 };
 use windows::UI::Composition::{
     CompositionDrawingSurface, CompositionGraphicsDevice, CompositionStretch,
@@ -192,7 +192,7 @@ fn make_d3d_device() -> Result<ID3D11Device> {
     unsafe {
         let mut device = None;
         let mut last = Error::empty();
-        for kind in [D3D_DRIVER_TYPE::WARP, D3D_DRIVER_TYPE::HARDWARE] {
+        for kind in [D3D_DRIVER_TYPE_WARP, D3D_DRIVER_TYPE_HARDWARE] {
             let result = D3D11CreateDevice(
                 None,
                 kind,
@@ -305,10 +305,12 @@ mod tests {
 
     #[test]
     fn offscreen_paints_a_rounded_capsule() {
-        let _ = windows::Win32::System::Com::CoInitializeEx(
-            None,
-            windows::Win32::System::Com::COINIT_MULTITHREADED,
-        );
+        unsafe {
+            let _ = windows::Win32::System::Com::CoInitializeEx(
+                None,
+                windows::Win32::System::Com::COINIT_MULTITHREADED,
+            );
+        }
         let gfx = Gfx::new().expect("compositor and WARP device");
         let w = 120u32;
         let h = 36u32;
@@ -330,10 +332,12 @@ mod tests {
 
     #[test]
     fn layer_paints_through_the_compositor_surface() {
-        let _ = windows::Win32::System::Com::CoInitializeEx(
-            None,
-            windows::Win32::System::Com::COINIT_MULTITHREADED,
-        );
+        unsafe {
+            let _ = windows::Win32::System::Com::CoInitializeEx(
+                None,
+                windows::Win32::System::Com::COINIT_MULTITHREADED,
+            );
+        }
         let gfx = Gfx::new().expect("graphics");
         let layer = gfx.layer().expect("layer");
         layer

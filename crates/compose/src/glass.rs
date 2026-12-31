@@ -168,9 +168,9 @@ impl Glass {
         )?;
 
         let geometry = c.CreateRoundedRectangleGeometry()?;
-        geometry.StartAnimation(&h!("Offset"), &pos2)?;
-        geometry.StartAnimation(&h!("Size"), &size)?;
-        geometry.StartAnimation(&h!("CornerRadius"), &radius)?;
+        geometry.StartAnimation(h!("Offset"), &pos2)?;
+        geometry.StartAnimation(h!("Size"), &size)?;
+        geometry.StartAnimation(h!("CornerRadius"), &radius)?;
 
         let root = c.CreateContainerVisual()?;
         let shadow = c.CreateSpriteVisual()?;
@@ -181,14 +181,14 @@ impl Glass {
         let backdrop = c.CreateSpriteVisual()?;
         let tint = c.CreateSpriteVisual()?;
         for visual in [&backdrop, &tint] {
-            visual.StartAnimation(&h!("Offset"), &pos3)?;
-            visual.StartAnimation(&h!("Size"), &size)?;
+            visual.StartAnimation(h!("Offset"), &pos3)?;
+            visual.StartAnimation(h!("Size"), &size)?;
             body.Children()?.InsertAtTop(visual)?;
         }
         let content = c.CreateContainerVisual()?;
         // Content is laid out in capsule-relative coordinates and clipped by the body geometry.
-        content.StartAnimation(&h!("Offset"), &pos3)?;
-        content.StartAnimation(&h!("Size"), &size)?;
+        content.StartAnimation(h!("Offset"), &pos3)?;
+        content.StartAnimation(h!("Size"), &size)?;
         body.Children()?.InsertAtTop(&content)?;
         let above = c.CreateContainerVisual()?;
         above.SetSize(overlay_size)?;
@@ -197,15 +197,15 @@ impl Glass {
         rim.SetSize(overlay_size)?;
         let line = c.CreateRoundedRectangleGeometry()?;
         line.StartAnimation(
-            &h!("Offset"),
+            h!("Offset"),
             &expr(c, &props, "Vector2(g.x + 0.5, g.y + 0.5)")?,
         )?;
         line.StartAnimation(
-            &h!("Size"),
+            h!("Size"),
             &expr(c, &props, "Vector2(Max(g.w - 1, 0), Max(g.h - 1, 0))")?,
         )?;
         line.StartAnimation(
-            &h!("CornerRadius"),
+            h!("CornerRadius"),
             &expr(
                 c,
                 &props,
@@ -265,15 +265,15 @@ impl Glass {
                         .SetBrush(&c.CreateColorBrushWithColor(ui_color(palette.solid))?)?,
                 }
                 self.backdrop
-                    .StartAnimation(&h!("Offset"), &self.expression("Vector3(g.x, g.y, 0)")?)?;
+                    .StartAnimation(h!("Offset"), &self.expression("Vector3(g.x, g.y, 0)")?)?;
                 self.backdrop
-                    .StartAnimation(&h!("Size"), &self.expression("Vector2(g.w, g.h)")?)?;
+                    .StartAnimation(h!("Size"), &self.expression("Vector2(g.w, g.h)")?)?;
             }
             Backdrop::Wallpaper(brush) => {
                 self.wallpaper.set(true);
                 self.backdrop.SetBrush(brush)?;
-                self.backdrop.StopAnimation(&h!("Offset"))?;
-                self.backdrop.StopAnimation(&h!("Size"))?;
+                self.backdrop.StopAnimation(h!("Offset"))?;
+                self.backdrop.StopAnimation(h!("Size"))?;
                 self.backdrop.SetOffset(Vector3::default())?;
                 self.backdrop.SetSize(self.overlay.get())?;
             }
@@ -282,9 +282,9 @@ impl Glass {
                 self.backdrop
                     .SetBrush(&c.CreateColorBrushWithColor(ui_color(palette.solid))?)?;
                 self.backdrop
-                    .StartAnimation(&h!("Offset"), &self.expression("Vector3(g.x, g.y, 0)")?)?;
+                    .StartAnimation(h!("Offset"), &self.expression("Vector3(g.x, g.y, 0)")?)?;
                 self.backdrop
-                    .StartAnimation(&h!("Size"), &self.expression("Vector2(g.w, g.h)")?)?;
+                    .StartAnimation(h!("Size"), &self.expression("Vector2(g.w, g.h)")?)?;
             }
         }
 
@@ -313,11 +313,11 @@ impl Glass {
                 self.shadow.SetBrush(shadow)?;
                 let reach = style.shadow_reach;
                 self.shadow.StartAnimation(
-                    &h!("Offset"),
+                    h!("Offset"),
                     &self.expression(&format!("Vector3(g.x - {reach}, g.y - {reach}, 0)"))?,
                 )?;
                 self.shadow.StartAnimation(
-                    &h!("Size"),
+                    h!("Size"),
                     &self.expression(&format!(
                         "Vector2(g.w + {}, g.h + {})",
                         reach * 2.0,
@@ -464,7 +464,7 @@ fn expr(
     text: &str,
 ) -> Result<ExpressionAnimation> {
     let animation = compositor.CreateExpressionAnimationWithExpression(&HSTRING::from(text))?;
-    animation.SetReferenceParameter(&h!("g"), props)?;
+    animation.SetReferenceParameter(h!("g"), props)?;
     Ok(animation)
 }
 
@@ -525,10 +525,12 @@ mod tests {
 
     #[test]
     fn immediate_move_reaches_target() {
-        let _ = windows::Win32::System::Com::CoInitializeEx(
-            None,
-            windows::Win32::System::Com::COINIT_MULTITHREADED,
-        );
+        unsafe {
+            let _ = windows::Win32::System::Com::CoInitializeEx(
+                None,
+                windows::Win32::System::Com::COINIT_MULTITHREADED,
+            );
+        }
         let gfx = Gfx::new().expect("graphics");
         let glass = Glass::new(&gfx, (320.0, 150.0)).expect("glass");
         let style = GlassStyle::new(&gfx, Backdrop::Solid, 1.0, 0.5).expect("hard shadow");
