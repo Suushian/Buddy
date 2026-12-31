@@ -1,16 +1,19 @@
 //! Buddy: a Dynamic Island for Windows 11.
 
+mod overlay_demo;
+
 use std::process::ExitCode;
 
 const USAGE: &str = "\
 Buddy - a Dynamic Island for Windows 11
 
 Usage:
-  buddy                Show the island
-  buddy --selftest     Paint offscreen and check the compositor stack
-  buddy --demo-glass   Show the glass and painter in a demo window
-  buddy --version      Print the version
-  buddy --help         Show this help
+  buddy                  Show the island
+  buddy --selftest       Paint offscreen and check the platform and compositor stack
+  buddy --demo-glass     Show the glass and painter in a demo window
+  buddy --demo-overlay   Show the overlay preview with click-through, DPI and tray
+  buddy --version        Print the version
+  buddy --help           Show this help
 ";
 
 /// What the command line asks Buddy to do.
@@ -18,10 +21,12 @@ Usage:
 enum Command {
     /// Run the island.
     Show,
-    /// Paint offscreen and check the compositor stack.
+    /// Paint offscreen and check the platform and compositor stack.
     Selftest,
     /// Show the glass and painter in a demo window.
     DemoGlass,
+    /// Show the overlay preview.
+    DemoOverlay,
     /// Print the version.
     Version,
     /// Print the usage.
@@ -37,8 +42,15 @@ fn parse(args: &[String]) -> Command {
         Some("--help" | "-h") => Command::Help,
         Some("--selftest") => Command::Selftest,
         Some("--demo-glass") => Command::DemoGlass,
+        Some("--demo-overlay") => Command::DemoOverlay,
         Some(other) => Command::Unknown(other.to_owned()),
     }
+}
+
+fn run_selftest() -> std::result::Result<Vec<&'static str>, String> {
+    let mut checks = buddy_compose::selftest::run()?;
+    checks.extend(buddy_platform::selftest::run().map_err(|error| error.to_string())?);
+    Ok(checks)
 }
 
 fn main() -> ExitCode {
@@ -48,7 +60,7 @@ fn main() -> ExitCode {
             eprintln!("buddy: the island is not implemented yet; see README.md for the roadmap");
             ExitCode::from(1)
         }
-        Command::Selftest => match buddy_compose::selftest::run() {
+        Command::Selftest => match run_selftest() {
             Ok(checks) => {
                 println!("selftest: ok");
                 for check in checks {
@@ -65,6 +77,13 @@ fn main() -> ExitCode {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
                 eprintln!("buddy: the glass demo could not open: {error}");
+                ExitCode::from(1)
+            }
+        },
+        Command::DemoOverlay => match overlay_demo::run() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("buddy: the overlay demo could not open: {error}");
                 ExitCode::from(1)
             }
         },
@@ -114,6 +133,7 @@ mod tests {
     fn developer_flags_are_recognised() {
         assert_eq!(parse_str(&["--selftest"]), Command::Selftest);
         assert_eq!(parse_str(&["--demo-glass"]), Command::DemoGlass);
+        assert_eq!(parse_str(&["--demo-overlay"]), Command::DemoOverlay);
     }
 
     #[test]

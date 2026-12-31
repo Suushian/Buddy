@@ -27,6 +27,9 @@ version = "0.1.0"
 [[package]]
 name = "buddy-platform"
 version = "0.1.0"
+dependencies = [
+ "windows",
+]
 
 [[package]]
 name = "buddy-shapes"
@@ -37,6 +40,11 @@ name = "buddy-shell"
 version = "0.1.0"
 dependencies = [
  "buddy-compose",
+ "buddy-core",
+ "buddy-motion",
+ "buddy-platform",
+ "buddy-shapes",
+ "windows",
 ]
 
 [[package]]
