@@ -11,3 +11,6 @@ repository.workspace = true
 [[bin]]
 name = "buddy"
 path = "src/main.rs"
+
+[dependencies]
+buddy-compose.workspace = true

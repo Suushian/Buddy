@@ -3,10 +3,12 @@
 use std::process::ExitCode;
 
 const USAGE: &str = "\
-Buddy — a Dynamic Island for Windows 11
+Buddy - a Dynamic Island for Windows 11
 
 Usage:
   buddy                Show the island
+  buddy --selftest     Paint offscreen and check the compositor stack
+  buddy --demo-glass   Show the glass and painter in a demo window
   buddy --version      Print the version
   buddy --help         Show this help
 ";
@@ -16,6 +18,10 @@ Usage:
 enum Command {
     /// Run the island.
     Show,
+    /// Paint offscreen and check the compositor stack.
+    Selftest,
+    /// Show the glass and painter in a demo window.
+    DemoGlass,
     /// Print the version.
     Version,
     /// Print the usage.
@@ -29,6 +35,8 @@ fn parse(args: &[String]) -> Command {
         None => Command::Show,
         Some("--version" | "-V") => Command::Version,
         Some("--help" | "-h") => Command::Help,
+        Some("--selftest") => Command::Selftest,
+        Some("--demo-glass") => Command::DemoGlass,
         Some(other) => Command::Unknown(other.to_owned()),
     }
 }
@@ -40,6 +48,26 @@ fn main() -> ExitCode {
             eprintln!("buddy: the island is not implemented yet; see README.md for the roadmap");
             ExitCode::from(1)
         }
+        Command::Selftest => match buddy_compose::selftest::run() {
+            Ok(checks) => {
+                println!("selftest: ok");
+                for check in checks {
+                    println!("  ok  {check}");
+                }
+                ExitCode::SUCCESS
+            }
+            Err(error) => {
+                eprintln!("selftest: failed: {error}");
+                ExitCode::from(1)
+            }
+        },
+        Command::DemoGlass => match buddy_compose::demo::demo_glass() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("buddy: the glass demo could not open: {error}");
+                ExitCode::from(1)
+            }
+        },
         Command::Version => {
             println!("buddy {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
@@ -80,6 +108,12 @@ mod tests {
     fn help_flags_are_recognised() {
         assert_eq!(parse_str(&["--help"]), Command::Help);
         assert_eq!(parse_str(&["-h"]), Command::Help);
+    }
+
+    #[test]
+    fn developer_flags_are_recognised() {
+        assert_eq!(parse_str(&["--selftest"]), Command::Selftest);
+        assert_eq!(parse_str(&["--demo-glass"]), Command::DemoGlass);
     }
 
     #[test]
