@@ -6,6 +6,55 @@ All notable changes to Buddy are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added — phase 6 (`baa6f37`)
+
+**`buddy-shell`**
+
+- `island`: `buddy` with no arguments now runs the real island instead of the placeholder message.
+  It opens the click-through overlay, starts the SMTC media worker and the tray icon, and runs the
+  message loop with a 100 ms thread timer that wakes it for media updates, the clock, battery/network
+  readings and playback progress.
+- Four painted layers (`CompactIdle`, `CompactPlaying`, `ExtendedMedia`, `ExtendedIdle`) share
+  `buddy_core::layout` for both painting and hit testing and are placed centred under the top margin;
+  only the layer of the current view is visible, and only dirty layers are repainted.
+- Compact idle shows the live `HH:MM` clock; compact playing shows a 5-bar wave and the track title;
+  extended media shows the cover artwork (or an accent-coloured fallback), title and artist with
+  `Unknown title` / `Unknown artist` fallbacks, a 31-bar wave flattened while paused, the progress bar
+  and previous / play-pause / next controls with disabled states dimmed.
+- Extended idle shows a large clock, the local date and battery/network chips (`Power` text and an
+  online/offline dot with label). Battery and network are sampled every 2 s, the clock every tick.
+- Interactivity: clicking a control sends `Command::Previous` / `Toggle` / `Next` to the media session,
+  and clicking the progress bar maps the click through `Layout::seek_fraction` and `seek_target` to
+  `Command::Seek(milliseconds)`; clicking elsewhere on the capsule pins or unpins the panel, an outside
+  click closes it, hovering opens the matching extended view, and the tray menu shows the overlay or
+  quits. View changes animate with the phase-2 open/close springs (expanding uses `open`, shrinking uses
+  `close`), honouring `SPI_GETCLIENTAREAANIMATION` through `Motion { reduced }`; DPI changes repaint all
+  layers, snap the capsule to the new scale and renew the hit area.
+- Cover art: when the track's `Arc<Artwork>` changes it is uploaded once as a `Bitmap` and its dominant
+  colour from `accent(rgba)` builds `Palette::new(true, colour, 0.62)` for the glass tint, rim, accent
+  and control colours; tracks without cover art use `Palette::neutral(true)`. Progress is tracked in
+  thousandths and repaints only the extended media layer.
+- `format`: pure helpers for clock/date text, battery/network labels, paused/playing wave heights,
+  seek targets, progress thousandths and track label fallbacks, with unit tests.
+- `host`: shared helper that attaches a compositor root visual to an overlay HWND; `--demo-overlay` now
+  uses it instead of its own copy.
+- Unit tests for view placement/scaling/hit areas/layer indices and for building the idle and media
+  scenes from `Update`, clock and status.
+
+**`buddy-platform`**
+
+- `status`: `Power { percent: Option<u8>, charging }` from `GetSystemPowerStatus` (no battery reads as
+  `None`, AC line below 100% counts as charging) and `Network { online }` from
+  `InternetGetConnectedState`; `sample()`, `power()` and `network()`, never failing, with unit tests.
+- `OverlayEvent::Click` now carries `{ x, y }` in logical pixels from the overlay's top-left corner
+  (mouse client coordinates divided by the current scale), with a unit test.
+- `selftest::run()` now also samples the power/network status and rejects a battery reading above 100%.
+
+**Workspace**
+
+- `windows` features extended with `Win32_Networking_WinInet`, `Win32_System_Power` and
+  `Win32_System_SystemInformation`.
+
 ### Added — phase 5 (`1ec83e6`)
 
 **`buddy-platform`**
