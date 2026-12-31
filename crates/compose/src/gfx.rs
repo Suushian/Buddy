@@ -9,6 +9,7 @@ use std::rc::Rc;
 use windows::core::*;
 use windows::Foundation::Size;
 use windows::Graphics::DirectX::{DirectXAlphaMode, DirectXPixelFormat};
+use windows::System::DispatcherQueueController;
 use windows::Win32::Foundation::{HMODULE, POINT, SIZE};
 use windows::Win32::Graphics::Direct2D::Common::*;
 use windows::Win32::Graphics::Direct2D::*;
@@ -19,11 +20,27 @@ use windows::Win32::Graphics::Dxgi::IDXGIDevice;
 use windows::Win32::System::WinRT::Composition::{
     ICompositionDrawingSurfaceInterop, ICompositionGraphicsDeviceInterop, ICompositorInterop,
 };
+use windows::Win32::System::WinRT::{
+    CreateDispatcherQueueController, DispatcherQueueOptions, DQTAT_COM_NONE, DQTYPE_THREAD_CURRENT,
+};
 use windows::UI::Composition::{
     CompositionDrawingSurface, CompositionGraphicsDevice, CompositionStretch,
     CompositionSurfaceBrush, Compositor, SpriteVisual,
 };
 use windows_numerics::{Matrix3x2, Vector2};
+
+/// Creates the dispatcher queue the compositor needs on the calling thread.
+///
+/// The controller is owned by [`Gfx`] and must be dropped while the thread is still running, not
+/// during thread teardown, or Windows fail-fasts the process.
+fn make_dispatcher_queue() -> Result<DispatcherQueueController> {
+    let options = DispatcherQueueOptions {
+        dwSize: std::mem::size_of::<DispatcherQueueOptions>() as u32,
+        threadType: DQTYPE_THREAD_CURRENT,
+        apartmentType: DQTAT_COM_NONE,
+    };
+    unsafe { CreateDispatcherQueueController(options) }
+}
 
 /// Devices shared by every piece of one Buddy window.
 pub struct Gfx {
@@ -35,6 +52,8 @@ pub struct Gfx {
     graphics: CompositionGraphicsDevice,
     /// Bumped whenever the rendering device is replaced, so old surfaces are known to be stale.
     generation: Cell<u64>,
+    /// Declared last so it is dropped after every compositor object that uses it.
+    _queue: DispatcherQueueController,
 }
 
 impl Gfx {
@@ -43,6 +62,7 @@ impl Gfx {
     /// The calling thread must have COM initialised. No window is needed: layers, glass and
     /// offscreen painting all work without one.
     pub fn new() -> Result<Rc<Self>> {
+        let queue = make_dispatcher_queue()?;
         unsafe {
             let compositor = Compositor::new()?;
             let factory: ID2D1Factory1 =
@@ -61,6 +81,7 @@ impl Gfx {
                 d3d: RefCell::new(d3d),
                 graphics,
                 generation: Cell::new(1),
+                _queue: queue,
             }))
         }
     }
