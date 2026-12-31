@@ -11,15 +11,20 @@ painted, and the `windows` crate for the Win32 and WinRT surface.
 
 ## Project status
 
-- **Latest code commit on `main`:** `b9eb2ed` — *test: loosen spring settle tolerance for critical damping*
+- **Latest code commit on `main`:** `d36fb8b` — *ci: run the compositor selftest*
   (this document update and `CHANGELOG.md` follow it)
-- **Completed phases:** 1 of 8 (workspace, toolchain pin, CI) and 2 of 8 (motion, shapes, core).
-- **Next phase:** 3 — `buddy-compose` (compositor glass, painted layers, `--selftest`). Not started.
-- **CI:** green on `windows-latest` for `b9eb2ed` — format, clippy, tests and the release build.
+- **Completed phases:** 1 of 8 (workspace, toolchain pin, CI), 2 of 8 (motion, shapes, core) and
+  3 of 8 (compose: compositor glass, painted layers, `--selftest`, `--demo-glass`).
+- **Next phase:** 4 — `buddy-platform` overlay windows (click-through, DPI, tray, single instance).
+  Not started.
+- **CI:** green on `windows-latest` for `d36fb8b` — format, clippy, tests, `buddy --selftest` and the
+  release build.
 - **Repository:** clean working tree, only `main` exists; phase branches are merged and deleted.
-- **What runs today:** `buddy-motion`, `buddy-shapes` and `buddy-core` are implemented and tested as
-  libraries. The `buddy.exe` entry point only answers `--version` and `--help`; there is no window yet —
-  phases 3–7 build it.
+- **What runs today:** `buddy-motion`, `buddy-shapes`, `buddy-core` and `buddy-compose` are implemented
+  and tested as libraries. `buddy.exe --selftest` paints offscreen and builds a piece of glass and a
+  compositor surface on the running desktop; `buddy.exe --demo-glass` opens a small window with the
+  glass, shadow, painted text/artwork and wave. The island itself (overlay windows, media, the four
+  states) arrives in phases 4–7.
 
 See [CHANGELOG.md](CHANGELOG.md) for what each commit added.
 
@@ -43,14 +48,14 @@ whatever is underneath.
 | Motion | `buddy-motion` | none | Interruptible springs and motion tokens | done |
 | Shapes | `buddy-shapes` | none | Colours, cover-derived palettes, rectangles | done |
 | Core | `buddy-core` | `buddy-shapes` | State machine, layout, hit testing | done |
-| Compose | `buddy-compose` | `windows`, `buddy-motion`, `buddy-shapes` | Glass, shadows, text and painted layers on the compositor | planned |
+| Compose | `buddy-compose` | `windows`, `windows-core`, `windows-numerics`, `buddy-motion`, `buddy-shapes` | Glass, shadows, text and painted layers on the compositor | done |
 | Platform | `buddy-platform` | `windows` | Media sessions (SMTC), artwork decoding, overlay windows, tray, power | planned |
 | Shell | `buddy-shell` | all of the above | State, views, input and the message loop; builds `buddy.exe` | planned |
 
-The first three crates are implemented; `buddy-compose` and `buddy-platform` are still empty stubs and
-`buddy-shell` holds only the CLI entry point. The `windows`, `windows-core` and `windows-numerics`
-versions are pinned in the workspace manifest (`=0.62.2` for the first two), and `rust-toolchain.toml`
-pins Rust 1.90.0.
+The first four crates are implemented; `buddy-platform` is still an empty stub and `buddy-shell` holds
+only the CLI entry point (plus the phase 3 selftest and glass demo). The `windows`, `windows-core` and
+`windows-numerics` versions are pinned in the workspace manifest (`=0.62.2` for the first two), and
+`rust-toolchain.toml` pins Rust 1.90.0.
 
 ## Crates
 
@@ -88,13 +93,43 @@ pins Rust 1.90.0.
   `hit(x, y)` returns a `Hit` (`Prev`, `PlayPause`, `Next`, `Progress`, `Capsule`) with comfortable
   invisible hit areas, and `seek_fraction(x)` maps a point on the progress bar to `0.0..=1.0`.
 
+### `buddy-compose`
+
+- `Gfx` — one per UI thread: creates the compositor, the Direct2D factory and a WARP-first D3D11 device
+  (hardware as fallback), the `CompositionGraphicsDevice`, and owns the thread's dispatcher queue.
+  `recover()` rebuilds the rendering device after a driver reset and returns whether surfaces must be
+  repainted; `trim()` returns cached video memory when nothing is visible. `offscreen(w, h, scale, draw)`
+  paints premultiplied BGRA pixels into memory without a window.
+- `Layer` + `Gfx::layer()` — a sprite visual backed by a compositor surface that is painted through
+  `Painter`; the surface is recreated only when its pixel size changes, `stretch()` lets it scale with
+  its visual and `stale()` tells whether the device generation changed since the last paint.
+- `Painter` — drawing in logical pixels: `fill`, `stroke`, `circle`, `ring`, `line`, `polygon`,
+  `polyline`, `triangle`, `text`, `image` (rounded-corner bitmap mask) and `wave` (rounded bars).
+  `set_mirrored` / `physical` support right-to-left layouts; `Shared` caches DirectWrite formats, rounded
+  stroke styles and text measurements; `TextStyle { size, weight, align, color }`; `Bitmap::new(w, h, bgra)`
+  uploads a cover image once per device generation.
+- `Glass` — backdrop, tint, rim, shadow and content that all follow one shape. The shape is five scalars
+  (`x`, `y`, `w`, `h`, `r`) in a compositor property set; geometric clip, backdrop, tint, rim, shadow and
+  content are expression animations of those numbers, so nothing can drift apart. `GlassStyle::new(gfx,
+  backdrop, scale, strength)` bakes the soft shadow texture into a nine-grid brush; `Backdrop` is `Live`
+  (host backdrop blur), `Wallpaper(brush)` or `Solid` (transparency effects off). `style(&style,
+  &palette)` applies the cover-derived palette, `set_shape` / `move_to(shape, Some(spring))` drive the
+  five numbers with the phase-2 springs, `settle` re-asserts settled values, and `shape(now)`, `target()`,
+  `settled(now)`, `left(now)`, `show()` / `hide()` / `set_opacity()` read and control it. `content` is
+  clipped to the capsule; `above` sits above the rim unclipped.
+- `selftest::run()` — `buddy --selftest`: initialises COM, builds `Gfx`, paints an offscreen capsule,
+  text/wave and rounded bitmap, paints a compositor surface layer and builds styled glass with a
+  property set and a spring; returns the names of the checks that passed.
+- `demo::demo_glass()` — `buddy --demo-glass`: a topmost popup window with the glass over the desktop,
+  example artwork, title/artist, wave, progress bar and transport controls; click or Esc closes it.
+
 ## Roadmap
 
 | Phase | Scope | Status |
 | --- | --- | --- |
 | 1 | Workspace, toolchain pin, CI | done (`f5cdc93`) |
 | 2 | `motion`, `shapes`, `core`: springs, cover palettes, state machine, layouts | done (`b9eb2ed`) |
-| 3 | `compose`: compositor glass, painted layers, `--selftest` | planned |
+| 3 | `compose`: compositor glass, painted layers, `--selftest`, `--demo-glass` | done (`d36fb8b`) |
 | 4 | `platform`: overlay windows, click-through, DPI, tray, single instance | planned |
 | 5 | `platform::media`: SMTC worker, controls, artwork decoding | planned |
 | 6 | `shell`: the four states wired to real media and the clock | planned |
@@ -112,7 +147,8 @@ no MSVC linker or Windows SDK. Pushing any branch or opening a pull request runs
 
 - `cargo fmt --all --check`
 - `cargo clippy --workspace --all-targets --locked` with `-Dwarnings`
-- `cargo test --workspace --locked`
+- `cargo test --workspace --locked` (includes tests that create the compositor and WARP device)
+- `cargo run --locked -p buddy-shell -- --selftest`
 - `cargo build --release --locked -p buddy-shell` with `-Ctarget-feature=+crt-static` (no Visual C++
   runtime needed)
 
@@ -123,6 +159,8 @@ Rust 1.90+ and the MSVC build tools the same commands work locally.
 cargo test --workspace
 cargo build --release -p buddy-shell
 target/release/buddy.exe --version
+target/release/buddy.exe --selftest     # checks the compositor stack offscreen and on screen
+target/release/buddy.exe --demo-glass   # opens the glass and painter demo window
 ```
 
 ## License

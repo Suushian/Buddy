@@ -6,6 +6,33 @@ All notable changes to Buddy are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added — phase 3 (`d36fb8b`)
+
+**`buddy-compose`**
+
+- `Gfx`: compositor, Direct2D factory, WARP-first D3D11 device with hardware fallback, shared fonts,
+  compositor graphics device, device recovery and trimming, offscreen painting to premultiplied BGRA.
+  Owns a per-thread dispatcher queue, which the compositor requires before creation.
+- `Layer` / `Gfx::layer()`: a painted compositor surface with size-change recreation, `stretch()` and
+  `stale()` tracking of the rendering device generation.
+- `Painter` / `Shared` / `Bitmap` / `TextStyle` / `Align`: rounded rectangles, strokes, circles, rings,
+  lines, polygons, polylines, triangles, DirectWrite text, rounded-corner bitmaps and the wave bars;
+  right-to-left mirroring; cached text formats, stroke styles and measurements.
+- `Glass` / `GlassStyle` / `Backdrop` / `Shape`: glass with backdrop (`Live`, `Wallpaper`, `Solid`),
+  tint, rim and shadow, all driven by five scalars (`x`, `y`, `w`, `h`, `r`) in a compositor property
+  set through expression animations; soft nine-grid shadow texture; springs via the phase-2 motion
+  crate; clipped `content` and unclipped `above` containers; show/hide/opacity.
+- `selftest::run()` — `buddy --selftest` checks the compositor stack without a window.
+- `demo::demo_glass()` — `buddy --demo-glass` opens a demo window with the glass, artwork, text, wave,
+  progress bar and transport controls.
+
+**CLI and workspace**
+
+- `buddy --selftest` and `buddy --demo-glass` flags, with parser tests.
+- Workspace `windows` features extended for Direct2D, DirectWrite, D3D11, DXGI, DWM, composition
+  interop, dispatcher queues and Win32 windowing; `Cargo.lock` updated.
+- CI runs `cargo run --locked -p buddy-shell -- --selftest` after the tests.
+
 ### Added — phase 2 (`b9eb2ed`)
 
 **`buddy-motion`**
