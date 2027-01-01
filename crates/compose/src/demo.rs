@@ -22,6 +22,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WS_VISIBLE,
 };
 use windows::Win32::UI::WindowsAndMessaging::{HICON, IDC_ARROW};
+use windows::UI::Composition::Desktop::DesktopWindowTarget;
 use windows_numerics::Vector3;
 
 const WINDOW_W: i32 = 420;
@@ -109,10 +110,14 @@ pub fn demo_glass() -> Result<()> {
             Some(instance.into()),
             None,
         )?;
-        if let Err(error) = present(&gfx, hwnd) {
-            let _ = DestroyWindow(hwnd);
-            return Err(error);
-        }
+        // Keep the desktop window target alive for the whole message loop.
+        let _target = match present(&gfx, hwnd) {
+            Ok(target) => target,
+            Err(error) => {
+                let _ = DestroyWindow(hwnd);
+                return Err(error);
+            }
+        };
         let _ = ShowWindow(hwnd, SW_SHOW);
 
         let mut message = windows::Win32::UI::WindowsAndMessaging::MSG::default();
@@ -124,7 +129,7 @@ pub fn demo_glass() -> Result<()> {
     }
 }
 
-fn present(gfx: &Rc<Gfx>, hwnd: HWND) -> Result<()> {
+fn present(gfx: &Rc<Gfx>, hwnd: HWND) -> Result<DesktopWindowTarget> {
     unsafe {
         let margins = MARGINS {
             cxLeftWidth: -1,
@@ -170,7 +175,7 @@ fn present(gfx: &Rc<Gfx>, hwnd: HWND) -> Result<()> {
         glass.above.Children()?.InsertAtTop(&hint.visual)?;
 
         root.Children()?.InsertAtTop(&glass.root)?;
-        Ok(())
+        Ok(target)
     }
 }
 

@@ -4,6 +4,7 @@
 //! extended preview. Leaving closes it, clicking outside closes it, and the tray icon
 //! offers Show and Quit.
 
+use crate::host::Host;
 use buddy_compose::{Align, Backdrop, Gfx, Glass, GlassStyle, Layer, Shape, TextStyle};
 use buddy_core::{Input, State, View};
 use buddy_motion::Motion;
@@ -37,6 +38,7 @@ fn shape_for(view: View, scale: f32) -> Shape {
 }
 
 struct Preview {
+    _host: Host,
     gfx: Rc<Gfx>,
     glass: Glass,
     compact: Layer,
@@ -47,7 +49,7 @@ struct Preview {
 impl Preview {
     fn new(overlay: &Overlay) -> Result<Self> {
         let gfx = Gfx::new()?;
-        let root = crate::host::attach(&gfx, overlay.hwnd())?;
+        let host = crate::host::attach(&gfx, overlay.hwnd())?;
         let scale = overlay.scale();
         let palette = Palette::new(true, rgb(ACCENT), 0.62);
 
@@ -63,9 +65,10 @@ impl Preview {
         glass.content.Children()?.InsertAtTop(&compact.visual)?;
         glass.content.Children()?.InsertAtTop(&extended.visual)?;
         glass.show()?;
-        root.Children()?.InsertAtTop(&glass.root)?;
+        host.root.Children()?.InsertAtTop(&glass.root)?;
 
         Ok(Self {
+            _host: host,
             gfx,
             glass,
             compact,

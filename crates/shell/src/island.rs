@@ -33,6 +33,7 @@ use crate::format::{
     clock_text, date_text, network_text, power_text, progress_permille, seek_target, time_text,
     track_labels, wave_heights, wave_phase,
 };
+use crate::host::Host;
 
 /// The overlay window, wide enough for the longest capsule plus its shadow margin.
 const OVERLAY: (f32, f32) = (360.0, 200.0);
@@ -192,6 +193,7 @@ fn reduced_motion() -> bool {
 
 /// The glass capsule and its four painted views.
 struct Island {
+    _host: Host,
     gfx: Rc<Gfx>,
     glass: Glass,
     layers: [Layer; 4],
@@ -216,7 +218,7 @@ struct Island {
 impl Island {
     fn new(overlay: &Overlay, motion: Motion, dark: bool) -> Result<Self> {
         let gfx = Gfx::new()?;
-        let root = crate::host::attach(&gfx, overlay.hwnd())?;
+        let host = crate::host::attach(&gfx, overlay.hwnd())?;
         let scale = overlay.scale();
         let palette = Palette::neutral(dark);
         let style = GlassStyle::new(&gfx, Backdrop::Live, scale, 0.65)?;
@@ -227,8 +229,9 @@ impl Island {
             glass.content.Children()?.InsertAtTop(&layer.visual)?;
         }
         glass.show()?;
-        root.Children()?.InsertAtTop(&glass.root)?;
+        host.root.Children()?.InsertAtTop(&glass.root)?;
         Ok(Self {
+            _host: host,
             gfx,
             glass,
             layers,
